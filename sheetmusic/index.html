@@ -93,6 +93,7 @@ main{padding:18px clamp(16px,3vw,40px) 0}
 .gap{height:.6em}
 .ln{display:flex;flex-wrap:wrap;align-items:flex-end;row-gap:.35em;break-inside:avoid;margin:.1em 0}
 .c{position:relative;display:inline-flex;flex-direction:column}
+.pl,.ed .ln.pl{padding-left:1.2em}.c.m.h{width:1.2em;margin-left:-1.2em;box-sizing:border-box}
 .a{height:1.45em;position:relative}
 .ln.v .a{height:2.75em}
 .ln.noa .a{display:none}
@@ -483,20 +484,20 @@ const attHtml=(att,shift,fl)=>{let v='',a='';att.forEach(t=>{const k=kind(t);
   else if(k==='ch')a+=`<span class="ch">${esc(tc(t,shift,fl))}</span>`;
   else if(k==='sym')a+=`<span class="sym">${esc(t)}</span>`;
   else a+=`<span class="${k===''?'ch':'mut'}">${esc(t)}</span>`});return v+`<span class="ai">${a}</span>`};
-const render=(lines,shift,fl,ed)=>{let h='',lastSec=-1;
+const render=(lines,shift,fl,ed)=>{let h='',lastSec=-1;const PL=lines.some(L=>L.cells&&L.cells[0]&&L.cells[0].mark)?' pl':'';
   lines.forEach((L,li)=>{const S=(c)=>ed&&sel&&sel.l===li&&sel.c===c?' sel':'';
     if(L.tab){const k=h.lastIndexOf('<div class="sect">');if(k>=0&&k===lastSec&&h.endsWith('</div>')&&h.indexOf('</div>',k)===h.length-6)h=h.slice(0,k)+'<div class="sect spanall">'+h.slice(k+18);h+=`<div class="spanall">${tabSvg(L,li,ed)}</div>`;return}
-    if(L.sec!=null){lastSec=h.length;h+=`<div class="sect"><span class="tag${S(-1)}" data-l="${li}" data-c="-1">${esc(L.sec)}</span></div>`;return}
-    if(!L.cells.length){h+=`<div class="gap${S(-1)}" data-l="${li}" data-c="-1"></div>`;return}
+    if(L.sec!=null){lastSec=h.length;h+=`<div class="sect${PL}"><span class="tag${S(-1)}" data-l="${li}" data-c="-1">${esc(L.sec)}</span></div>`;return}
+    if(!L.cells.length){h+=`<div class="gap${PL}${S(-1)}" data-l="${li}" data-c="-1"></div>`;return}
     const hasA=L.cells.some(c=>c.att&&c.att.length),hasL=L.cells.some(c=>c.ch),hasV=L.cells.some(c=>c.att&&c.att.some(t=>kind(t)==='volta')),hasR=furi&&L.rb.length;
     let x='';L.cells.forEach((c,i)=>{
       if(hasR)for(const r of L.rb)if(r.s===i)x+=`<span class="g"><span class="rt">${esc(kata?toK(r.r):toH(r.r))}</span>`;
-      if(c.mark)x+=`<span class="c m${S(i)}" data-l="${li}" data-c="${i}"><span class="a"><span class="ai">${hasL?'':`<span class="sym">${esc(c.mark)}</span>`}</span></span><span class="l">${hasL?esc(c.mark):''}</span></span>`;
+      if(c.mark)x+=`<span class="c m${i===0?' h':''}${S(i)}" data-l="${li}" data-c="${i}"><span class="a"><span class="ai">${hasL?'':`<span class="sym">${esc(c.mark)}</span>`}</span></span><span class="l">${hasL?esc(c.mark):''}</span></span>`;
       else if(c.tnote!=null){const nb=`<b class="nt">${esc(c.tnote)}</b>`;x+=`<span class="c tn${S(i)}" data-l="${li}" data-c="${i}"><span class="a"><span class="ai">${hasL?'':nb}</span></span><span class="l">${hasL?nb:''}</span></span>`}
       else if(c.bar){const nb=c.note?`<b class="nt">${esc(c.note)}</b>`:'';x+=`<span class="c b${c.note?' bn':''}${S(i)}" data-l="${li}" data-c="${i}"><i class="bar ${BARS.get(c.bar)||''}"></i><span class="a"><span class="ai">${hasL?'':nb}</span></span><span class="l">${hasL?(nb||'\u00a0'):''}</span></span>`}
       else x+=`<span class="c${c.ch?'':' e'}${S(i)}" data-l="${li}" data-c="${i}"><span class="a">${attHtml(c.att,shift,fl)}</span><span class="l">${c.ch===' '||!c.ch?'\u00a0':esc(c.ch)}</span></span>`;
       if(hasR)for(const r of L.rb)if(r.e===i+1)x+='</span>'});
-    h+=`<div class="ln${hasR?' r':''}${hasV?' v':''}${hasL?'':' nol'}${hasA?'':' noa'}">${x}</div>`});
+    h+=`<div class="ln${PL}${hasR?' r':''}${hasV?' v':''}${hasL?'':' nol'}${hasA?'':' noa'}">${x}</div>`});
   return h};
 /* 和弦太長時自動把後面的字往後推，小房的線畫到下一條小節線 */
 const fit=root=>{if(!root)return;root.querySelectorAll('.tg').forEach(tg=>{let top=null;tg.querySelectorAll('svg.tm').forEach((s,i)=>{const t=s.getBoundingClientRect().top;s.classList.toggle('row1',i===0||top==null||Math.abs(t-top)>4);top=t})});const fsz=parseFloat(getComputedStyle(root).fontSize)||18,gap=fsz*.3;
@@ -595,7 +596,9 @@ const nextCell=(d)=>{if(!sel)return;let{l,c}=sel;for(;;){c+=d;const L=draft.line
 
 const panel=()=>{if(!sel)return`<div class="pnl"><div class="pinfo">點譜上任何一個字（或它上面的空白），就可以輸入和弦。小節線、段落、記號都在這裡加。</div></div>`;
   const L=draft.lines[sel.l];if(!L)return'';
-  const lineOps=`<div class="pr"><span class="k">這一行</span>${SECS.map(x=>`<button data-op="secabove" data-v="${x}">上面加 ${x}</button>`).join('')}<button data-op="chordline">上面加純和弦行</button><button data-op="tabline">上面加六線譜</button><button data-op="blank">下面加空行</button>${L.cells?'<button data-op="ltext">改這行文字</button>':''}<button data-op="delline" class="q">刪除這行</button></div>`;
+  const cellOK=L.cells&&L.cells.length&&sel.c>=0;
+  const spaceRow=`<div class="pr"><span class="k">空格</span>${cellOK?'<button data-op="emptybefore">&lt; 空格</button><button data-op="emptyafter">空格 &gt;</button><button data-op="delempty" class="q">刪除空格</button>':''}<span class="k">空行</span><button data-op="blankabove">^ 空行</button><button data-op="blank">空行 v</button><button data-op="delline" class="q">刪除行</button></div>`;
+  const lineOps=`${spaceRow}<div class="pr"><span class="k">上面插入</span>${SECS.map(x=>`<button data-op="secabove" data-v="${x}">${x}</button>`).join('')}<button data-op="chordline">純和弦行</button><button data-op="tabline">六線譜</button>${L.cells?'<button data-op="ltext">改這行文字</button>':''}</div>`;
   if(lineEdit)return`<div class="pnl"><div class="pr"><span class="k">改文字</span><input id="li" value="${esc(serLine(L))}" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="這行的原始內容"><button data-op="lapply" class="on">套用</button><button data-op="lcancel">取消</button></div><div class="pinfo">{和弦} 放在字的前面，{|} 是小節線，{_} 是只有和弦的空格，漢字後面加《讀音》。</div></div>`;
   if(L.tab){const c=L.tab[sel.c];if(!c)return`<div class="pnl">${lineOps}</div>`;
     if(c.bar)return`<div class="pnl"><div class="pr"><span class="k">記號</span>${['||','|:',':|'].map(x=>`<button data-op="tbartype" data-v="${x}" class="${c.bar===x?'on':''}">${x}</button>`).join('')}<button data-op="tdel" class="q">刪除這個記號</button><button data-op="tprev">←</button><button data-op="tnext">→</button></div>${lineOps}</div>`;
@@ -612,18 +615,16 @@ const panel=()=>{if(!sel)return`<div class="pnl"><div class="pinfo">點譜上任
   if(c.tnote!=null)return`<div class="pnl"><div class="pr"><span class="k">標示</span>${['回▲','回△','回★','回☆','to ▲','to ★','Fine','D.C.','D.S.'].map(x=>`<button data-op="tnset" data-v="${x}" class="${c.tnote===x?'on':''}">${x}</button>`).join('')}</div><div class="pr"><span class="k">自己輸入</span><input id="bn" value="${esc(c.tnote)}" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="標示文字"><button data-op="tnset" class="on">套用</button><button data-op="delcell" class="q">刪除標示</button><button data-op="prev">←</button><button data-op="next">→</button></div>${lineOps}</div>`;
   if(c.mark)return`<div class="pnl"><div class="pr"><span class="k">記號</span>${SYMS.map(x=>`<button data-op="markset" data-v="${x}" class="${c.mark===x?'on':''}">${x}</button>`).join('')}<button data-op="delcell" class="q">刪除記號</button><button data-op="prev">←</button><button data-op="next">→</button></div>${lineOps}</div>`;
   if(c.bar)return`<div class="pnl"><div class="pr"><span class="k">小節線</span>${[...BARS.keys()].filter(x=>x!==':|:').map(x=>`<button data-op="bartype" data-v="${x}" class="${c.bar===x?'on':''}">${x}</button>`).join('')}<button data-op="delcell" class="q">刪除小節線</button><button data-op="prev">←</button><button data-op="next">→</button></div>
-   <div class="pr"><span class="k">加空格</span><button data-op="emptybefore">前面加空格</button><button data-op="emptyafter">後面加空格</button></div>
    <div class="pr"><span class="k">標示</span>${['回▲','回△','回★','回☆','to ▲','to ★','Fine','D.C.','D.S.'].map(x=>`<button data-op="bnote" data-v="${x}" class="${c.note===x?'on':''}">${x}</button>`).join('')}</div>
    <div class="pr"><span class="k">自己輸入</span><input id="bn" value="${esc(c.note||'')}" placeholder="例如：回副歌、3rd time to end" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="小節線標示"><button data-op="bnote" class="on">套用</button>${c.note?'<button data-op="bnclr">清除標示</button>':''}</div>
    ${lineOps}</div>`;
   return`<div class="pnl">
-   <div class="pr"><input id="ci" value="${esc(getChord(c))}" placeholder="和弦" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-label="和弦"><button data-op="ok" class="on">下一格 →</button><button data-op="space">＋空格</button><button data-op="prev">←</button><button data-op="clr">清除和弦</button></div>
+   <div class="pr"><input id="ci" value="${esc(getChord(c))}" placeholder="和弦" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-label="和弦"><button data-op="ok" class="on">下一格 →</button><button data-op="prev">←</button><button data-op="clr">清除和弦</button></div>
    <div class="pinfo">在和弦框按空白鍵，會在這格後面多一個空格，和弦可以放在兩個字中間。</div>
    <div class="pr"><span class="k">這格的字</span><input id="cx" value="${esc(c.ch)}" placeholder="（空格）" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="這格的字"><button data-op="chtext">改字</button>${c.ch?'<button data-op="delchar" class="q">刪掉這個字</button>':'<button data-op="delcell" class="q">刪除這格</button>'}</div>
    <div class="pr"><span class="k">常用</span>${palette().map(x=>`<button data-op="pal" data-v="${esc(x)}" class="q">${esc(x)}</button>`).join('')}</div>
-   <div class="pr"><span class="k">前面加</span>${['|','||','|:',':|'].map(x=>`<button data-op="barbefore" data-v="${x}">${x}</button>`).join('')}<span class="k">後面加</span><button data-op="barafter" data-v="|">|</button><button data-op="barafter" data-v=":|">:|</button><button data-op="barafter" data-v="||">||</button></div>
-   <div class="pr"><span class="k">記號</span>${SYMS.map(x=>`<button data-op="att" data-v="${x}" class="${(L.cells[sel.c-1]||{}).mark===x?'on':''}">${x}</button>`).join('')}${['[1','[2','[3','[4'].map(x=>`<button data-op="att" data-v="${x}" class="${c.att.includes(x)?'on':''}">${x.slice(1)}房</button>`).join('')}${['×2','×3'].map(x=>`<button data-op="emptyafterv" data-v="${x}">${x}</button>`).join('')}</div>
-   <div class="pr"><span class="k">後面加標示</span>${['回▲','回△','回★','回☆','to ▲','to ★','Fine','D.C.','D.S.'].map(x=>`<button data-op="tnadd" data-v="${x}">${x}</button>`).join('')}<button data-op="tnadd" data-v="">自己輸入…</button></div>
+   <div class="pr"><span class="k">插入記號</span>${SYMS.map(x=>`<button data-op="att" data-v="${x}" class="${(L.cells[sel.c-1]||{}).mark===x?'on':''}">${x}</button>`).join('')}<button data-op="barbefore" data-v="|:">|:</button><button data-op="barafter" data-v="|">|</button><button data-op="barafter" data-v=":|">:|</button><button data-op="barafter" data-v="||">‖</button>${['[1','[2','[3','[4'].map(x=>`<button data-op="att" data-v="${x}" class="${c.att.includes(x)?'on':''}">${x.slice(1)}房</button>`).join('')}${['×2','×3'].map(x=>`<button data-op="emptyafterv" data-v="${x}">${x}</button>`).join('')}</div>
+   <div class="pr"><span class="k">插入標示</span>${['回▲','回△','回★','回☆','to ▲','to ★','Fine','D.C.','D.S.'].map(x=>`<button data-op="tnadd" data-v="${x}">${x}</button>`).join('')}<button data-op="tnadd" data-v="">自己輸入…</button></div>
    ${lineOps}</div>`};
 
 const renderEdit=(keepFocus)=>{const d=draft;curTime=d.time||'4/4';
@@ -697,6 +698,8 @@ const op=(o,v)=>{readMeta();const L=draft.lines[sel.l];let kf=false;
    case'secabove':commitCi();draft.lines.splice(sel.l,0,{sec:v});sel={l:sel.l,c:-1};break;
    case'chordline':commitCi();draft.lines.splice(sel.l,0,{cells:[{bar:'|'},{ch:'',att:[]},{ch:'',att:[]},{bar:'|'},{ch:'',att:[]},{ch:'',att:[]},{bar:'|'}],rb:[]});sel={l:sel.l,c:1};kf=true;break;
    case'blank':commitCi();draft.lines.splice(sel.l+1,0,{cells:[],rb:[]});break;
+   case'blankabove':commitCi();draft.lines.splice(sel.l,0,{cells:[],rb:[]});sel.l++;break;
+   case'delempty':{commitCi();const E=x=>x&&!x.bar&&!x.mark&&x.tnote==null&&!x.ch&&!(x.att&&x.att.length);let k=E(L.cells[sel.c])?sel.c:E(L.cells[sel.c+1])?sel.c+1:E(L.cells[sel.c-1])?sel.c-1:-1;if(k<0){toast('這格旁邊沒有空格');break}delCell(L,k);if(k<sel.c)sel.c--;if(!L.cells.length)sel.c=-1;else sel.c=Math.min(sel.c,L.cells.length-1);break}
    case'tabline':commitCi();draft.lines.splice(sel.l,0,{tab:[emptyCol(),emptyCol(),emptyCol(),emptyCol(),emptyCol(),emptyCol(),emptyCol(),emptyCol()]});sel={l:sel.l,c:0,s:5};kf=true;break;
    case'tdur':commitTi();L.tab[sel.c].d=+v;kf=true;break;
    case'ttie':{commitTi();const cc=L.tab[sel.c];cc.tie=!cc.tie;if(cc.tie&&cc.f.every(x=>!x)){let k=sel.c-1;while(k>=0&&L.tab[k].bar)k--;if(k>=0)cc.f=L.tab[k].f.map(x=>x.replace(/[()]/g,''))}kf=true;break}
