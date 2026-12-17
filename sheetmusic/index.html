@@ -251,6 +251,7 @@ aside .syncbox{margin:0 4px 10px}
 .sdot{width:8px;height:8px;border-radius:50%;background:var(--soft);flex:none}
 .sdot.ok{background:#5a9e6e}.sdot.err{background:var(--ch)}.sdot.busy{background:#d9a441}
 .offok{color:#4a8a5c;font-weight:700;width:100%}.offno{color:#b07a2a;width:100%}
+.serr{width:100%;font-size:12px;color:var(--ch);word-break:break-all}.sbtn.ghost{background:none;color:var(--ch)}
 .sbtn{height:36px;border-radius:10px;border:1px solid var(--ch);background:var(--ch);color:#fff;font-weight:700;padding:0 14px}
 body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 </style>
@@ -404,7 +405,7 @@ const takeToken=()=>{if(!/access_token|error=/.test(location.hash))return;const 
   history.replaceState(null,'',location.pathname)};
 const api=async(path,opt={})=>{const t=tok();if(!t)throw new Error('auth');
   const r=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+CFG.sheetId+path,{...opt,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'}});
-  if(r.status===401||r.status===403){if(r.status===401)LS.set('tok',null);throw new Error('auth')}if(!r.ok)throw new Error('http '+r.status);return r.json()};
+  if(!r.ok){let m='';try{const j=await r.json();m=(j.error&&j.error.message)||''}catch(_){}if(r.status===401){LS.set('tok',null);throw new Error('auth')}if(r.status===403&&/scope|insufficient/i.test(m)){LS.set('tok',null);throw new Error('scope')}throw new Error('HTTP '+r.status+(m?'：'+m:''))}return r.json()};
 const R=a=>encodeURIComponent(`'${CFG.tab}'!${a}`);
 const pull=async()=>{const j=await api('/values/'+R('A2:G'));
   songs=(j.values||[]).filter(r=>r[0]).map(r=>({id:String(r[0]),title:r[1]||'',artist:r[2]||'',key:r[3]||'C',capo:parseInt(r[4])||0,time:r[5]||'4/4',body:r[6]||''}));
@@ -417,7 +418,7 @@ const doSync=async()=>{if(CFG.clientId.startsWith('__')){sy.st='nocfg';showSync(
   if(sy.st==='busy')return;sy.st='busy';showSync();
   try{if(sy.dirty)await push();else{await pull();if(mode!=='edit')paint();else renderList()}
     sy.dirty=false;sy.last=Date.now();LS.set('dirty',false);LS.set('last',sy.last);sy.st='ok'}
-  catch(e){sy.st=e.message==='auth'?'login':'error'}showSync()};
+  catch(e){sy.err=e.message;sy.st=e.message==='auth'?'login':e.message==='scope'?'scope':'error'}showSync()};
 const persist=()=>{LS.set('view',view);LS.set('prefs',{two,fs,fitMode,furi,kata});const j=JSON.stringify(songs);
   if(j!==lastSongs){lastSongs=j;LS.set('songs',songs);sy.dirty=true;LS.set('dirty',true);clearTimeout(syncT);syncT=setTimeout(doSync,1500)}};
 const hm=t=>{const d=new Date(t);return`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
@@ -425,8 +426,9 @@ const syncHtml=()=>{const p=sy.dirty?'，有修改還沒上傳':'';
   switch(sy.st){case'busy':return'<span class="sdot busy"></span>同步中…';
     case'ok':return`<span class="sdot ok"></span>已和 Google 試算表同步 · ${hm(sy.last)}`;
     case'offline':return`<span class="sdot off"></span>離線中，使用這台裝置上的資料${sy.dirty?'，有網路時會自動上傳修改':''}`;
-    case'login':return`<span class="sdot off"></span>${songs.length?'登入後才會同步'+p:'第一次使用請先登入'}<button class="sbtn" data-act="login">登入 Google 同步</button>`;
-    case'error':return`<span class="sdot err"></span>同步失敗${p}<button class="sbtn" data-act="resync">重試</button>`;
+    case'login':return`<span class="sdot off"></span>${songs.length?'登入已過期，登入後才會同步'+p:'第一次使用請先登入'}<button class="sbtn" data-act="login">登入 Google 同步</button>`;
+    case'scope':return`<span class="sdot err"></span>登入時沒有允許存取試算表，請重新登入，並勾選「查看、編輯 Google 試算表」<button class="sbtn" data-act="login">重新登入</button>`;
+    case'error':return`<span class="sdot err"></span>同步失敗${p}<button class="sbtn" data-act="resync">重試</button><button class="sbtn ghost" data-act="login">重新登入</button><span class="serr">${esc(sy.err||'')}</span>`;
     case'nocfg':return'<span class="sdot err"></span>還沒設定 Google 用戶端 ID';
     default:return sy.last?`<span class="sdot ok"></span>上次同步 · ${hm(sy.last)}`:''}};
 const showSync=()=>document.querySelectorAll('.syncbox').forEach(e=>e.innerHTML=syncHtml()+((offReady?'<span class="offok">✓ 已存在這台裝置，可離線使用</span>':'<span class="offno">尚未存好離線資料，請保持連線幾秒</span>')));
