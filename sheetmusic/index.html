@@ -250,6 +250,7 @@ body.front main{padding:0}
 .tm .ring,.tm rect.ring{fill:var(--bg);stroke:currentColor;stroke-width:.9}
 .tm .par{stroke:none}
 .tm .tie{stroke:currentColor;stroke-width:.9;fill:none}
+.tm .hpl{font:700 6.5px/1 -apple-system,"Helvetica Neue",Arial,sans-serif;text-anchor:middle;fill:currentColor}
 .tm .st,.tm .rs4{stroke:currentColor;stroke-width:1.1;fill:none}
 .tm circle,.tm rect{fill:currentColor}
 .tm .clef text{font:900 13px/1 -apple-system,"Helvetica Neue",Arial,sans-serif;text-anchor:middle;fill:currentColor}
@@ -347,9 +348,11 @@ const tabMeasures=L=>{const m0=String(curTime).match(/(\d+)\s*\/\s*(\d+)/)||[0,4
   return{ms,group:(+m0[2]===8&&+m0[1]%3===0)?1.5:1,sig:[m0[1],m0[2]]}};
 const ringR=c=>Math.max(5.4,Math.max(...c.f.map(f=>f.length),1)*3.1+2.4);
 const DW={1:34,2:26,4:19,8:15,16:12};
-const hp=(L,ci,s)=>{const f=L.tab[ci].f[s]||"",m=/^(\d+)([hp])$/.exec(f);if(!m)return f;for(let j=ci+1;j<L.tab.length;j++){const n=L.tab[j];if(n.bar)continue;const g=/^\(?(\d+)/.exec(n.f[s]||"");if(g)return m[1]+(+g[1]<+m[1]?"p":"h")}return f};
+/* 槌音／勾音：數字後面記 h，畫的時候數字只顯示數字，上面畫弧線＋H 或 P（看同一弦下一個音比較高或低） */
+const hp=(L,ci,s)=>{const f=L.tab[ci].f[s]||"";return /^\d+[hp]$/.test(f)?f.slice(0,-1):f};
+const hpL=(L,ci,s)=>{const m=/^(\d+)[hp]$/.exec(L.tab[ci].f[s]||"");if(!m)return"";for(let j=ci+1;j<L.tab.length;j++){const n=L.tab[j];if(n.bar)continue;const g=/^\(?(\d+)/.exec(n.f[s]||"");if(g)return +g[1]<+m[1]?"P":"H"}return"H"};
 const tabSvg=(L,li,ed)=>{const{ms,group,sig}=tabMeasures(L);const K=(ed?1.3:.8)/10;
-  const y0=8,Y=s=>y0+s*10,SB=y0+50+20,H=y0+50+26;
+  const y0=8+(L.tab.some(c=>!c.bar&&/^\d+[hp]$/.test(c.f[0]||''))?12:0),Y=s=>y0+s*10,SB=y0+50+20,H=y0+50+26;
   const isSel=(ci,s)=>ed&&sel&&sel.l===li&&sel.c===ci&&(s==null||sel.s===s);
   return`<div class="tg${ed?' tge':''}">${ms.map((m,mi)=>{let x=0,g='',hl='',hit='';const first=mi===0;
     if(first){g+=`<g class="clef"><text x="9" y="${Y(1)+3}">T</text><text x="9" y="${Y(2)+8}">A</text><text x="9" y="${Y(4)+3}">B</text></g>`;x=19;
@@ -372,6 +375,7 @@ const tabSvg=(L,li,ed)=>{const{ms,group,sig}=tabMeasures(L);const K=(ed?1.3:.8)/
       if(c.dot)g+=`<circle cx="${cx+4}" cy="${SB-2}" r="1.3"/>`});
     ev.forEach((e,k)=>{if(!e.c.tie)return;const pv=k>0?ev[k-1]:null;const x1=pv?pv.cx+((pv.c.d||8)<=2?ringR(pv.c)+1:3.5):-7,x2=(e.c.d||8)<=2?e.cx-ringR(e.c)-6:e.cx-(Math.max(...e.c.f.map(f=>f.length))+2)*2.6;
       e.c.f.forEach((f,s)=>{if(!f)return;const y=Y(s)-3.2,mx=(x1+x2)/2;g+=`<path class="tie" d="M${x1} ${y-1}Q${mx} ${y-7.5} ${x2} ${y-1}"/>`})});
+    ev.forEach((e,k)=>e.c.f.forEach((f,s)=>{if(!/^\d+[hp]$/.test(f||''))return;let x2=W0-2;for(let q=k+1;q<ev.length;q++)if(/^\(?\d/.test(ev[q].c.f[s]||'')){x2=ev[q].cx-3.5;break}const x1=e.cx+3.5,y=Y(s)-5.5,mx=(x1+x2)/2;g+=`<path class="tie" d="M${x1} ${y}Q${mx} ${y-8} ${x2} ${y}"/><text class="hpl" x="${mx}" y="${y-5.5}">${hpL(L,e.ci,s)}</text>`}));
     /* 符尾與連桿 */
     const bm=ev.map(e=>({...e,b:e.c.f.some(f=>f)&&(e.c.d||8)>=8}));let i=0;
     while(i<bm.length){if(!bm[i].b){i++;continue}const k=Math.floor(bm[i].pos/group+1e-6);let j=i;while(j+1<bm.length&&bm[j+1].b&&Math.floor(bm[j+1].pos/group+1e-6)===k)j++;
@@ -619,7 +623,7 @@ const panel=()=>{if(!sel)return`<div class="pnl"><div class="pinfo">點譜上任
     const s=sel.s==null||sel.s<0?0:sel.s,d=c.d||8;
     return`<div class="pnl"><div class="pr"><span class="k">第${s+1}弦</span><input id="ti" value="${esc(c.f[s])}" placeholder="格數" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-label="格數"><button data-op="tok" class="on">下一格 →</button><button data-op="tprev">←</button><button data-op="tup">↑</button><button data-op="tdown">↓</button><button data-op="tclr">清除</button></div>
      <div class="pr"><span class="k">時值</span>${[[1,'全音符'],[2,'二分'],[4,'四分'],[8,'八分'],[16,'十六分']].map(([n,t])=>`<button data-op="tdur" data-v="${n}" class="${d===n?'on':''}">${t}</button>`).join('')}<button data-op="tdot" class="${c.dot?'on':''}">附點</button><button data-op="ttie" class="${c.tie?'on':''}">連結線</button><button data-op="trest">設為休止符</button></div>
-     <div class="pinfo">新的一格會沿用前一格的時值。按「連結線」會和前一個音連起來，空的格子會自動帶入前一個音。拍數滿了會自動畫小節線、一行放不下會自動換行。電腦鍵盤（跟 Guitar Pro 一樣）：直接按數字寫上去（連按兩個數字＝兩位數，例 1 2 → 12），回到舊的音再按數字會蓋掉；方向鍵 ← → 換格、↑ ↓ 換弦；Delete 刪掉這個音；+ 時值短一級、- 長一級；. 附點；L 連結線；H 槌音／勾音（下一個音比較高顯示 h，比較低顯示 p，再按一次取消）；X 悶音。</div>
+     <div class="pinfo">新的一格會沿用前一格的時值。按「連結線」會和前一個音連起來，空的格子會自動帶入前一個音。拍數滿了會自動畫小節線、一行放不下會自動換行。電腦鍵盤（跟 Guitar Pro 一樣）：直接按數字寫上去（連按兩個數字＝兩位數，例 1 2 → 12），回到舊的音再按數字會蓋掉；方向鍵 ← → 換格、↑ ↓ 換弦；Delete 刪掉這個音；+ 時值短一級、- 長一級；. 附點；L 連結線；H 槌音／勾音（在前一個音上按；兩個音之間畫弧線，下一個音比較高標 H、比較低標 P；再按一次取消）；X 悶音。</div>
      <div class="pr"><span class="k">技巧</span>${['h','p','/','\\','b','~','x','( )'].map(x=>`<button data-op="tsym" data-v="${x}">${x}</button>`).join('')}</div>
      <div class="pr"><span class="k">這一格</span><button data-op="tins">後面加一格</button><button data-op="tbarv" data-v="|:">前面加反覆 |:</button><button data-op="tbarv" data-v=":|">後面加反覆 :|</button><button data-op="tbarv" data-v="||">後面加雙線 ||</button><button data-op="tdel" class="q">刪除這一格</button></div>
      ${lineOps}</div>`}
