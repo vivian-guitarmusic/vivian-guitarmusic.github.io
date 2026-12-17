@@ -3,11 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>我的譜本</title>
+<title>Vivian’s Sheetmusic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&display=swap">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="譜本">
+<meta name="apple-mobile-web-app-title" content="Sheetmusic">
 <meta name="theme-color" content="#F7F5F0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -26,7 +29,9 @@ button{cursor:pointer}
 <style>
 .app{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:100vh}
 aside{background:var(--panel);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;overflow:auto;padding:18px 14px;z-index:20}
-.brand{font-size:22px;font-weight:800;letter-spacing:.02em;margin:0 4px 2px}
+.brand{font-size:30px;margin:0 4px 4px;line-height:1.15}
+.logo{font-family:'Dancing Script',cursive;font-weight:600;letter-spacing:0;color:var(--ink)}
+.logo b{font-weight:600;color:var(--ch)}
 .brand b{color:var(--ch)}
 .note{font-size:13px;color:var(--soft);margin:0 4px 14px}
 #q{width:100%;height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bg);font-size:16px}
@@ -48,7 +53,7 @@ main{padding:18px clamp(16px,3vw,40px) 0}
 </style>
 <div class="app">
 <aside>
-  <div class="brand">我的<b>譜本</b></div>
+  <div class="brand logo">Vivian’s <b>Sheetmusic</b></div>
   <div class="syncbox"></div><p class="note">長按歌名可以刪除。按歌名開始編輯，改到別首或回演出模式時會自動儲存。</p><button class="btn" data-act="toplay" style="width:100%;margin-bottom:12px">▶ 回演出模式</button>
   <input id="q" type="search" placeholder="搜尋歌名或歌手" aria-label="搜尋歌曲">
   <ul id="list"></ul>
@@ -164,7 +169,8 @@ body.front main{padding:0}
 .head .sp{flex:1}
 .home{max-width:960px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) clamp(16px,4vw,40px) 40px}
 .hh{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-.hh h1{font-size:34px;line-height:1.1;margin:0;flex:1}.hh h1 b{color:var(--ch)}
+.hh h1{font-size:34px;line-height:1.1;margin:0;flex:1}
+.hh h1 .logo{font-size:46px;line-height:1.05}.hh h1 b{color:var(--ch)}
 #q2{width:100%;height:48px;border:1px solid var(--line);border-radius:14px;padding:0 14px;background:var(--panel);font-size:17px;margin-bottom:14px}
 .hl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px}
 .card{text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:16px 18px;display:grid;gap:2px;min-height:92px}
@@ -521,7 +527,7 @@ const homeList=()=>{const k=q.trim().toLowerCase();
   if(k)return songs.filter(s=>(s.title+s.artist).toLowerCase().includes(k)).map(songCard).join('')||'<p class="note">找不到符合的歌</p>';
   if(openFolder)return navList().map(songCard).join('')||'<p class="note">這個資料夾沒有歌了</p>';
   const F=folders();return F.map(a=>`<button class="card fold" data-act="folder" data-v="${esc(a)}"><span class="t">${esc(a)}</span><span class="a">${songs.filter(s=>(s.artist||'').trim()===a).length} 首</span></button>`).join('')+songs.filter(s=>!F.includes((s.artist||'').trim())).map(songCard).join('')||'<p class="note">還沒有歌。登入 Google 後會自動載入試算表裡的譜，或按「編輯譜本」新增。</p>'};
-const renderHome=()=>{$('main').innerHTML=`<div class="home">${openFolder&&!q.trim()?`<button class="back" data-act="allsongs">‹ 全部歌曲</button>`:''}<div class="hh"><h1>${openFolder&&!q.trim()?esc(openFolder):'我的<b>譜本</b>'}</h1><button class="btn" data-act="toedit">✎ 編輯譜本</button></div>
+const renderHome=()=>{$('main').innerHTML=`<div class="home">${openFolder&&!q.trim()?`<button class="back" data-act="allsongs">‹ 全部歌曲</button>`:''}<div class="hh"><h1>${openFolder&&!q.trim()?esc(openFolder):'<span class="logo">Vivian’s <b>Sheetmusic</b></span>'}</h1><button class="btn" data-act="toedit">✎ 編輯譜本</button></div>
   <input id="q2" type="search" value="${esc(q)}" placeholder="搜尋歌名或歌手" aria-label="搜尋歌曲"><div class="hl" id="hl">${homeList()}</div>
   <div class="syncbox">${syncHtml()}</div></div>`};
 
