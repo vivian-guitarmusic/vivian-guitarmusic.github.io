@@ -111,7 +111,7 @@ main{padding:18px clamp(16px,3vw,40px) 0}
 .g{position:relative;display:inline-flex;align-items:flex-end}
 .kp{break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid}
 .sect.sv{position:relative}
-.svt{position:absolute;left:0;top:.4em;width:10em;max-width:100%;height:1.85em;border-left:1.5px solid var(--soft);border-top:1.5px solid var(--soft);box-sizing:border-box;pointer-events:none}
+.svt{position:absolute;left:0;top:.4em;width:7em;max-width:100%;height:1.85em;border-left:1.5px solid var(--soft);border-top:1.5px solid var(--soft);box-sizing:border-box;pointer-events:none}
 .svt b{position:absolute;left:.3em;top:.1em;font-size:.6em;line-height:1.2;color:var(--soft);font-weight:700}
 .sect.sv .tag{margin-left:1.4em}
 .rt{position:absolute;left:50%;transform:translateX(-50%);top:2.95em;font-size:.5em;line-height:1.2;white-space:nowrap;color:var(--soft)}
@@ -497,7 +497,7 @@ const secVolta=lines=>{const sec={},strip={},hide={};const gap=L=>L&&L.cells&&!L
     sec[j]=v.replace(/\D/g,'');for(let k=li;k<j;k++)hide[k]=1});
   lines.forEach((L,li)=>{if(L.sec==null||sec[li])return;let j=li+1;while(j<lines.length&&lines[j].cells&&!lines[j].cells.length)j++;const N=lines[j];if(!N||!N.cells)return;
   const c=N.cells.find(x=>!x.bar&&!x.mark&&x.tnote==null);const v=c&&c.att&&c.att.find(t=>kind(t)==='volta');if(v){sec[li]=v.replace(/\D/g,'');strip[j]=1}});return{sec,strip,hide}};
-const render=(lines,shift,fl,ed)=>{let h='',kp=-1;const PL=lines.some(L=>L.cells&&L.cells[0]&&L.cells[0].mark)?' pl':'',SV=secVolta(lines);
+const render=(lines,shift,fl,ed)=>{let h='',kp=-1;const PL=lines.some(L=>L.cells&&L.cells[0]&&L.cells[0].mark)?' pl':'',SV=ed?{sec:{},strip:{},hide:{}}:secVolta(lines);
   const closeKp=()=>{if(kp>=0){h+='</div>';kp=-1}};
   lines.forEach((L,li)=>{if(!ed&&SV.hide[li])return;const S=(c)=>ed&&sel&&sel.l===li&&sel.c===c?' sel':'';
     if(L.tab){if(kp>=0)h=h.slice(0,kp)+'<div class="kp spanall">'+h.slice(kp+16);h+=`<div class="spanall">${tabSvg(L,li,ed)}</div>`;closeKp();return}
