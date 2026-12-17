@@ -236,7 +236,8 @@ body.front main{padding:0}
 .tm .bl{stroke:currentColor;stroke-width:1;fill:none}
 .tm .bk{stroke:currentColor;stroke-width:3;fill:none}
 .tm .lb{display:none}.tm.row1 .lb{display:inline}
-.tm .ring{fill:var(--bg);stroke:currentColor;stroke-width:.9}
+.tm .ring,.tm rect.ring{fill:var(--bg);stroke:currentColor;stroke-width:.9}
+.tm .par{stroke:none}
 .tm .tie{stroke:currentColor;stroke-width:.9;fill:none}
 .tm .st,.tm .rs4{stroke:currentColor;stroke-width:1.1;fill:none}
 .tm circle,.tm rect{fill:currentColor}
@@ -325,6 +326,7 @@ const tabMeasures=L=>{const m0=String(curTime).match(/(\d+)\s*\/\s*(\d+)/)||[0,4
     m.cols.push([c,ci,acc]);acc+=qlen(c);if(acc>=ML-1e-6){ms.push(m);m={cols:[],start:null,end:'|'};acc=0}});
   if(m.cols.length||m.start)ms.push(m);if(ms.length)ms[ms.length-1].final=true;
   return{ms,group:(+m0[2]===8&&+m0[1]%3===0)?1.5:1,sig:[m0[1],m0[2]]}};
+const ringR=c=>Math.max(5.4,Math.max(...c.f.map(f=>f.length),1)*3.1+2.4);
 const DW={1:34,2:26,4:19,8:15,16:12};
 const tabSvg=(L,li,ed)=>{const{ms,group,sig}=tabMeasures(L);const K=(ed?1.3:.8)/10;
   const y0=8,Y=s=>y0+s*10,SB=y0+50+20,H=y0+50+26;
@@ -335,12 +337,12 @@ const tabSvg=(L,li,ed)=>{const{ms,group,sig}=tabMeasures(L);const K=(ed?1.3:.8)/
     if(m.start==='|:'){g+=`<path class="bk" d="M${x+1.5} ${Y(0)}V${Y(5)}"/><path class="bl" d="M${x+5} ${Y(0)}V${Y(5)}"/><circle cx="${x+8.5}" cy="${Y(2)-5}" r="1.4"/><circle cx="${x+8.5}" cy="${Y(3)+5}" r="1.4"/>`;
       if(ed)hit+=`<rect class="hit${isSel(m.startIdx)?' on':''}" x="${x}" y="${Y(0)}" width="11" height="50" data-l="${li}" data-c="${m.startIdx}" data-s="-1"/>`;x+=11}
     x+=5;const ev=[];
-    m.cols.forEach(([c,ci,pos])=>{const tl=Math.max(...c.f.map(f=>f.length),1)+(c.tie?1.6:0);const w=Math.max(DW[c.d||8]*(c.dot?1.25:1),tl*6.4+7);const cx=x+w/2;ev.push({c,ci,pos,cx,w});x+=w});
+    m.cols.forEach(([c,ci,pos])=>{const tl=Math.max(...c.f.map(f=>f.length),1)+(c.tie?1.6:0);let w=Math.max(DW[c.d||8]*(c.dot?1.25:1),tl*6.4+7);if((c.d||8)<=2&&c.f.some(f=>f))w=Math.max(w,2*ringR(c)+(c.tie?14:4));const cx=x+w/2;ev.push({c,ci,pos,cx,w});x+=w});
     x+=3;const W0=x;
     ev.forEach(({c,ci,cx,w})=>{const rest=c.f.every(f=>!f);const d=c.d||8;
+      if(d<=2){const ss=c.f.map((f,s)=>f?s:-1).filter(s=>s>=0);if(ss.length){const R=ringR(c),a0=Math.min(...ss),a1=Math.max(...ss);g+=a0===a1?`<ellipse class="ring" cx="${cx}" cy="${Y(a0)}" rx="${R}" ry="5.4"/>`:`<rect class="ring" x="${cx-R}" y="${Y(a0)-5.4}" width="${2*R}" height="${Y(a1)-Y(a0)+10.8}" rx="${Math.min(R,5.4)}"/>`}}
       for(let s=0;s<6;s++){if(isSel(ci,s))hl+=`<rect class="cur" x="${cx-w/2+1}" y="${Y(s)-5.5}" width="${w-2}" height="11" rx="2"/>`;
-        if(c.f[s]&&d<=2){const t=c.tie?c.f[s].length+2:c.f[s].length;g+=`<ellipse class="ring" cx="${cx}" cy="${Y(s)}" rx="${Math.max(5.4,t*3.1+2.4)}" ry="5.4"/>`}
-        if(c.f[s])g+=`<text class="fr" x="${cx}" y="${Y(s)+3.5}">${esc(c.tie?'('+c.f[s]+')':c.f[s])}</text>`;
+        if(c.f[s]){if(d<=2){g+=`<text class="fr" x="${cx}" y="${Y(s)+3.5}">${esc(c.f[s])}</text>`;if(c.tie){const R=ringR(c);g+=`<text class="fr par" x="${cx-R-2.8}" y="${Y(s)+3.5}">(</text><text class="fr par" x="${cx+R+2.8}" y="${Y(s)+3.5}">)</text>`}}else g+=`<text class="fr" x="${cx}" y="${Y(s)+3.5}">${esc(c.tie?'('+c.f[s]+')':c.f[s])}</text>`}
         if(ed)hit+=`<rect class="hit" x="${cx-w/2}" y="${Y(s)-5}" width="${w}" height="10" data-l="${li}" data-c="${ci}" data-s="${s}"/>`}
       if(rest){if(d===1)g+=`<rect x="${cx-5}" y="${Y(1)}" width="10" height="4"/>`;else if(d===2)g+=`<rect x="${cx-5}" y="${Y(2)-4}" width="10" height="4"/>`;
         else if(d===4)g+=`<path class="rs4" d="M${cx-2} ${Y(1)+2}l4 5l-3.5 4l4 5.5q-5-2-3 3"/>`;
@@ -348,7 +350,7 @@ const tabSvg=(L,li,ed)=>{const{ms,group,sig}=tabMeasures(L);const K=(ed?1.3:.8)/
         if(c.dot)g+=`<circle cx="${cx+7}" cy="${Y(2)+5}" r="1.3"/>`;return}
       if(d>=2){let lo=0;c.f.forEach((f,s)=>{if(f)lo=s});g+=`<path class="st" d="M${cx} ${Y(lo)+(d===2?5.4:6)}V${SB}"/>`}
       if(c.dot)g+=`<circle cx="${cx+4}" cy="${SB-2}" r="1.3"/>`});
-    ev.forEach((e,k)=>{if(!e.c.tie)return;const pv=k>0?ev[k-1]:null;const x1=pv?pv.cx+3.5:-7,x2=e.cx-(Math.max(...e.c.f.map(f=>f.length))+2)*2.6;
+    ev.forEach((e,k)=>{if(!e.c.tie)return;const pv=k>0?ev[k-1]:null;const x1=pv?pv.cx+((pv.c.d||8)<=2?ringR(pv.c)+1:3.5):-7,x2=(e.c.d||8)<=2?e.cx-ringR(e.c)-6:e.cx-(Math.max(...e.c.f.map(f=>f.length))+2)*2.6;
       e.c.f.forEach((f,s)=>{if(!f)return;const y=Y(s)-3.2,mx=(x1+x2)/2;g+=`<path class="tie" d="M${x1} ${y-1}Q${mx} ${y-7.5} ${x2} ${y-1}"/>`})});
     /* 符尾與連桿 */
     const bm=ev.map(e=>({...e,b:e.c.f.some(f=>f)&&(e.c.d||8)>=8}));let i=0;
