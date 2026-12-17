@@ -490,11 +490,16 @@ const attHtml=(att,shift,fl)=>{let v='',a='';att.forEach(t=>{const k=kind(t);
   else if(k==='sym')a+=`<span class="sym">${esc(t)}</span>`;
   else a+=`<span class="${k===''?'ch':'mut'}">${esc(t)}</span>`});return v+`<span class="ai">${a}</span>`};
 /* 段落第一行的開頭有房號 → 房號畫在段落標籤上，像「┌1. Bridge」 */
-const secVolta=lines=>{const sec={},strip={};lines.forEach((L,li)=>{if(L.sec==null)return;let j=li+1;while(j<lines.length&&lines[j].cells&&!lines[j].cells.length)j++;const N=lines[j];if(!N||!N.cells)return;
-  const c=N.cells.find(x=>!x.bar&&!x.mark&&x.tnote==null);const v=c&&c.att&&c.att.find(t=>kind(t)==='volta');if(v){sec[li]=v.replace(/\D/g,'');strip[j]=1}});return{sec,strip}};
+const secVolta=lines=>{const sec={},strip={},hide={};const gap=L=>L&&L.cells&&!L.cells.length;
+  lines.forEach((L,li)=>{if(!L.cells||!L.cells.length)return;let v=null;
+    const only=L.cells.every(c=>!c.bar&&!c.mark&&c.tnote==null&&(!c.ch||!c.ch.trim())&&(c.att||[]).every(t=>{const k=kind(t);if(k==='volta')v=t;return k==='volta'||k==='empty'}));
+    if(!only||!v)return;let j=li+1;while(gap(lines[j]))j++;if(!lines[j]||lines[j].sec==null)return;
+    sec[j]=v.replace(/\D/g,'');for(let k=li;k<j;k++)hide[k]=1});
+  lines.forEach((L,li)=>{if(L.sec==null||sec[li])return;let j=li+1;while(j<lines.length&&lines[j].cells&&!lines[j].cells.length)j++;const N=lines[j];if(!N||!N.cells)return;
+  const c=N.cells.find(x=>!x.bar&&!x.mark&&x.tnote==null);const v=c&&c.att&&c.att.find(t=>kind(t)==='volta');if(v){sec[li]=v.replace(/\D/g,'');strip[j]=1}});return{sec,strip,hide}};
 const render=(lines,shift,fl,ed)=>{let h='',kp=-1;const PL=lines.some(L=>L.cells&&L.cells[0]&&L.cells[0].mark)?' pl':'',SV=secVolta(lines);
   const closeKp=()=>{if(kp>=0){h+='</div>';kp=-1}};
-  lines.forEach((L,li)=>{const S=(c)=>ed&&sel&&sel.l===li&&sel.c===c?' sel':'';
+  lines.forEach((L,li)=>{if(!ed&&SV.hide[li])return;const S=(c)=>ed&&sel&&sel.l===li&&sel.c===c?' sel':'';
     if(L.tab){if(kp>=0)h=h.slice(0,kp)+'<div class="kp spanall">'+h.slice(kp+16);h+=`<div class="spanall">${tabSvg(L,li,ed)}</div>`;closeKp();return}
     if(L.sec!=null){closeKp();kp=h.length;h+='<div class="kp">';const sv=SV.sec[li];h+=`<div class="sect${PL}${sv?' sv':''}">${sv?`<span class="svt"><b>${sv}.</b></span>`:''}<span class="tag${S(-1)}" data-l="${li}" data-c="-1">${esc(L.sec)}</span></div>`;return}
     if(!L.cells.length){h+=`<div class="gap${PL}${S(-1)}" data-l="${li}" data-c="-1"></div>`;return}
