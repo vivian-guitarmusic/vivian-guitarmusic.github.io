@@ -250,6 +250,7 @@ body.front main{padding:0}
 aside .syncbox{margin:0 4px 10px}
 .sdot{width:8px;height:8px;border-radius:50%;background:var(--soft);flex:none}
 .sdot.ok{background:#5a9e6e}.sdot.err{background:var(--ch)}.sdot.busy{background:#d9a441}
+.offok{color:#4a8a5c;font-weight:700;width:100%}.offno{color:#b07a2a;width:100%}
 .sbtn{height:36px;border-radius:10px;border:1px solid var(--ch);background:var(--ch);color:#fff;font-weight:700;padding:0 14px}
 body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 </style>
@@ -393,7 +394,7 @@ const V=s=>view[s.id]||(view[s.id]={t:0,c:s.capo,acc:'auto'});
 /* ---------- 正式版：Google 試算表同步、離線保存 ---------- */
 const CFG={clientId:'605731628047-eepboisc4reft23sjadsj7lqfo4noui5.apps.googleusercontent.com',sheetId:'1DIIY0cJv5bwF7R_9cihOaluCWZJMfjD5KbJHLcs6pVI',tab:'歌曲',hint:'vivian.guitarmusic@gmail.com'};
 const LS={get(k,d){try{const v=localStorage.getItem('cb_'+k);return v==null?d:JSON.parse(v)}catch(_){return d}},set(k,v){try{localStorage.setItem('cb_'+k,JSON.stringify(v))}catch(_){}}};
-let sy={dirty:LS.get('dirty',false),last:LS.get('last',0),st:'idle'},lastSongs='',syncT=null;
+let offReady=false;let sy={dirty:LS.get('dirty',false),last:LS.get('last',0),st:'idle'},lastSongs='',syncT=null;
 const tok=()=>{const t=LS.get('tok',null);return t&&t.exp>Date.now()+60000?t.t:null};
 const login=()=>{saveDraft(false);persist();const st=Math.random().toString(36).slice(2);LS.set('state',st);
   location.href='https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({client_id:CFG.clientId,redirect_uri:location.origin+location.pathname,response_type:'token',scope:'https://www.googleapis.com/auth/spreadsheets',include_granted_scopes:'true',login_hint:CFG.hint,state:st})};
@@ -428,7 +429,7 @@ const syncHtml=()=>{const p=sy.dirty?'，有修改還沒上傳':'';
     case'error':return`<span class="sdot err"></span>同步失敗${p}<button class="sbtn" data-act="resync">重試</button>`;
     case'nocfg':return'<span class="sdot err"></span>還沒設定 Google 用戶端 ID';
     default:return sy.last?`<span class="sdot ok"></span>上次同步 · ${hm(sy.last)}`:''}};
-const showSync=()=>document.querySelectorAll('.syncbox').forEach(e=>e.innerHTML=syncHtml());
+const showSync=()=>document.querySelectorAll('.syncbox').forEach(e=>e.innerHTML=syncHtml()+((offReady?'<span class="offok">✓ 已存在這台裝置，可離線使用</span>':'<span class="offno">尚未存好離線資料，請保持連線幾秒</span>')));
 addEventListener('online',()=>doSync());addEventListener('offline',()=>{sy.st='offline';showSync()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-sy.last>60000)doSync()});
 
@@ -718,7 +719,8 @@ document.addEventListener('contextmenu',e=>{if(e.target.closest('#list'))e.preve
 takeToken();songs=LS.get('songs',[]);lastSongs=JSON.stringify(songs);Object.assign(view,LS.get('view',{}));
 {const p=LS.get('prefs',{});two=!!p.two;fs=p.fs||19;fitMode=p.fitMode!==false;furi=p.furi!==false;kata=!!p.kata}
 cur=songs[0]?songs[0].id:null;mode='home';paint();doSync();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const checkOff=async()=>{try{const ks=await caches.keys();for(const k of ks){if(await (await caches.open(k)).match('./index.html')){offReady=true;break}}}catch(_){}showSync()};
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>setTimeout(checkOff,800)).catch(()=>{});checkOff()}
 }
 </script>
 </body>
