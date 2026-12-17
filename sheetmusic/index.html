@@ -89,7 +89,7 @@ main{padding:18px clamp(16px,3vw,40px) 0}
 .ln{display:flex;flex-wrap:wrap;align-items:flex-end;row-gap:.35em;break-inside:avoid;margin:.1em 0}
 .c{position:relative;display:inline-flex;flex-direction:column}
 .a{height:1.45em;position:relative}
-.ln.v .a{height:2.3em}
+.ln.v .a{height:2.75em}
 .ln.noa .a{display:none}
 .ai{position:absolute;left:0;bottom:0;white-space:nowrap;line-height:1.45;display:flex;gap:.1em;align-items:baseline}
 .c.e{padding-right:.4em}
@@ -101,13 +101,13 @@ main{padding:18px clamp(16px,3vw,40px) 0}
 .ch{color:var(--ch);font-weight:700;font-size:.86em}
 .sym{color:var(--ch);font-size:.9em}
 .mut{color:var(--soft);font-size:.84em}
-.vt{position:absolute;left:0;top:.15em;height:1.5em;width:4em;border-left:1.5px solid var(--soft);border-top:1.5px solid var(--soft);font-size:.6em;padding:0 5px;color:var(--soft);font-weight:700;line-height:1.4}
+.vt{position:absolute;left:0;top:0;height:1.55em;width:4em;border-left:1.5px solid var(--soft);border-top:1.5px solid var(--soft);font-size:.6em;padding:0 5px;color:var(--soft);font-weight:700;line-height:1.4}
 .g{position:relative;display:inline-flex;align-items:flex-end}
 .rt{position:absolute;left:50%;transform:translateX(-50%);top:2.95em;font-size:.5em;line-height:1.2;white-space:nowrap;color:var(--soft)}
-.ln.v .rt{top:4.65em}.ln.noa .rt{top:.1em}
+.ln.v .rt{top:5.55em}.ln.noa .rt{top:.1em}
 .c.b{width:.9em;align-self:stretch}
 .bar{position:absolute;left:50%;top:.25em;bottom:.2em;width:0;border-left:2px solid var(--soft);margin-left:-1px}
-.ln.v .bar{top:1.1em}
+.ln.v .bar{top:1.4em}
 .ln.nol .bar{bottom:.2em}
 .bar.dbl{width:6px;margin-left:-3px;border-left-width:1.5px;border-right:3px solid var(--soft)}
 .bar.rs{width:9px;margin-left:-3px;border-left-width:3.5px}
@@ -259,8 +259,11 @@ aside .syncbox{margin:0 4px 10px}
 .c.b.bn{width:auto;padding-left:.9em}
 .c.b.bn .bar{left:.45em}
 .bnote{display:block;height:1.45em;line-height:1.75;font-size:.72em;font-weight:800;color:var(--ch);white-space:nowrap;padding:0 .4em 0 .15em}
-.ln.v .bnote{height:2.3em;line-height:3.2}
+.ln.v .bnote{height:2.75em;line-height:4.1}
 #bn{height:42px;flex:1;min-width:12em;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:16px;background:var(--bg)}
+.ed .ln .c.e .a{display:flex;align-items:flex-end}
+.phd{justify-self:center;border:0;background:var(--hi);color:var(--ch);font-size:13px;font-weight:700;border-radius:999px;padding:4px 16px;min-height:30px;margin:-4px 0 2px}
+.pnl.min>:not(.phd):not(:nth-child(2)){display:none}
 .sbtn{height:36px;border-radius:10px;border:1px solid var(--ch);background:var(--ch);color:#fff;font-weight:700;padding:0 14px}
 body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 </style>
@@ -519,7 +522,7 @@ const renderHome=()=>{$('main').innerHTML=`<div class="home">${openFolder&&!q.tr
   <div class="syncbox">${syncHtml()}</div></div>`};
 
 /* ---------- 前台：演出畫面 ---------- */
-let popOpen=false,fitMode=true;
+let pnlMin=false,popOpen=false,fitMode=true;
 const renderPlay=()=>{const s=songs.find(x=>x.id===cur);if(!s){mode='home';renderHome();return}
   curTime=s.time;const c=calc(s),v=c.v,lines=parseBody(s.body),hasR=lines.some(L=>L.rb&&L.rb.length),NL=navList().some(x=>x.id===s.id)?navList():songs,i=NL.indexOf(s);
   const easy=c.k.mi?[9,4,2]:[0,2,4,7,9];const sug=[];for(let p=0;p<=7;p++){if(easy.includes((c.sound-p+12)%12))sug.push(p)}
@@ -620,7 +623,12 @@ const renderEdit=(keepFocus)=>{const d=draft;curTime=d.time||'4/4';
    <div class="sheet" style="--fs:${fs}px">${render(d.lines,0,dflat(),true)}</div>
    ${panel()}
   </div>`;
-  fitAll();if(keepFocus){const f=$('ci')||$('ti');if(f)f.focus({preventScroll:true})}};
+  fitAll();const pn=document.querySelector('.pnl');
+  if(pn){pn.classList.toggle('min',pnlMin);const hd=document.createElement('button');hd.className='phd';hd.dataset.act='pnlmin';hd.textContent=pnlMin?'▴ 展開工具列':'▾ 收起工具列';pn.prepend(hd)}
+  const fitPad=()=>{const sh=document.querySelector('.ed .sheet');if(sh&&pn)sh.style.paddingBottom=(pn.offsetHeight+60)+'px';
+    const se=document.querySelector('.ed .sel');if(se&&pn){const r=se.getBoundingClientRect(),lim=innerHeight-pn.offsetHeight-16;if(r.bottom>lim)window.scrollBy(0,r.bottom-lim+20);else if(r.top<10)window.scrollBy(0,r.top-60)}};
+  requestAnimationFrame(fitPad);
+  if(keepFocus){const f=$('ci')||$('ti');if(f)f.focus({preventScroll:true})}};
 
 const paint=(kf)=>{document.body.classList.toggle('front',mode!=='edit');renderList();mode==='edit'?renderEdit(kf):mode==='play'?renderPlay():renderHome();persist();showSync()};
 const openEditor=()=>{const s=songs.find(x=>x.id===cur);mode='edit';sel=null;raw=false;delArm=false;lineEdit=false;if(!s){draft={isNew:true,id:'s'+Date.now(),title:'',artist:'',key:'C',capo:0,time:'4/4',lines:[]};return}draft={...s,isNew:false,lines:parseBody(s.body)};delete draft.body};
@@ -699,6 +707,7 @@ document.addEventListener('click',async e=>{
   if(a==='lcan'){askDel=null;renderList();return}
   if(a==='ldel'){const id=b.dataset.id,t=songs.find(x=>x.id===id);songs=songs.filter(x=>x.id!==id);askDel=null;if(cur===id){cur=songs[0]?songs[0].id:null;if(mode==='edit'){if(cur)openEditor();else{mode='home';draft=null}}}paint();toast(`已刪除《${t?t.title:''}》`);return}
   if(a==='none')return;
+  if(a==='pnlmin'){pnlMin=!pnlMin;paint();return}
   if(a==='login'){login();return}
   if(a==='resync'){doSync();return}
   if(a==='pick'){askDel=null;saveDraft(true);cur=b.dataset.id;openEditor();document.body.classList.remove('open');window.scrollTo(0,0);paint();return}
