@@ -236,6 +236,7 @@ body.front main{padding:0}
 .tm .bl{stroke:currentColor;stroke-width:1;fill:none}
 .tm .bk{stroke:currentColor;stroke-width:3;fill:none}
 .tm .lb{display:none}.tm.row1 .lb{display:inline}
+.tm .tie{stroke:currentColor;stroke-width:.9;fill:none}
 .tm .st,.tm .rs4{stroke:currentColor;stroke-width:1.1;fill:none}
 .tm circle,.tm rect{fill:currentColor}
 .tm .clef text{font:900 13px/1 -apple-system,"Helvetica Neue",Arial,sans-serif;text-anchor:middle;fill:currentColor}
@@ -296,8 +297,8 @@ const parseLine=s=>{const a=Array.from(s),cells=[],rb=[];let pend=[],mk=-1;
   flush();return{cells,rb}};
 /* ---------- 六線譜 ---------- */
 const TABN=['e','B','G','D','A','E'];
-const parseTab=s=>({tab:s.replace(/^\s*\{tab\}/,'').trim().split(/\s+/).filter(Boolean).map(t=>{if(BARS.has(t))return{bar:t};const[fp,dp='8']=t.split('/');const d=[1,2,4,8,16].includes(parseInt(dp))?parseInt(dp):8;return{f:fp.split(',').concat(['','','','','','']).slice(0,6).map(x=>x==='-'?'':x),d,dot:/\.$/.test(dp)}})});
-const serTab=L=>'{tab}'+L.tab.map(c=>c.bar||c.f.map(x=>String(x).replace(/[,\s{}\/]/g,'')).join(',')+'/'+(c.d||8)+(c.dot?'.':'')).join(' ');
+const parseTab=s=>({tab:s.replace(/^\s*\{tab\}/,'').trim().split(/\s+/).filter(Boolean).map(t=>{if(BARS.has(t))return{bar:t};const[fp,dp='8']=t.split('/');const d=[1,2,4,8,16].includes(parseInt(dp))?parseInt(dp):8;return{f:fp.split(',').concat(['','','','','','']).slice(0,6).map(x=>x==='-'?'':x),d,dot:/\./.test(dp),tie:/t/.test(dp)}})});
+const serTab=L=>'{tab}'+L.tab.map(c=>c.bar||c.f.map(x=>String(x).replace(/[,\s{}\/]/g,'')).join(',')+'/'+(c.d||8)+(c.dot?'.':'')+(c.tie?'t':'')).join(' ');
 const emptyCol=(d=8,dot=false)=>({f:['','','','','',''],d,dot});
 let curTime='4/4';
 const qlen=c=>(4/(c.d||8))*(c.dot?1.5:1);
@@ -319,11 +320,11 @@ const tabSvg=(L,li,ed)=>{const{ms,group,sig}=tabMeasures(L);const K=(ed?1.3:.8)/
     if(m.start==='|:'){g+=`<path class="bk" d="M${x+1.5} ${Y(0)}V${Y(5)}"/><path class="bl" d="M${x+5} ${Y(0)}V${Y(5)}"/><circle cx="${x+8.5}" cy="${Y(2)-5}" r="1.4"/><circle cx="${x+8.5}" cy="${Y(3)+5}" r="1.4"/>`;
       if(ed)hit+=`<rect class="hit${isSel(m.startIdx)?' on':''}" x="${x}" y="${Y(0)}" width="11" height="50" data-l="${li}" data-c="${m.startIdx}" data-s="-1"/>`;x+=11}
     x+=5;const ev=[];
-    m.cols.forEach(([c,ci,pos])=>{const tl=Math.max(...c.f.map(f=>f.length),1);const w=Math.max(DW[c.d||8]*(c.dot?1.25:1),tl*6.4+7);const cx=x+w/2;ev.push({c,ci,pos,cx,w});x+=w});
+    m.cols.forEach(([c,ci,pos])=>{const tl=Math.max(...c.f.map(f=>f.length),1)+(c.tie?1.6:0);const w=Math.max(DW[c.d||8]*(c.dot?1.25:1),tl*6.4+7);const cx=x+w/2;ev.push({c,ci,pos,cx,w});x+=w});
     x+=3;const W0=x;
     ev.forEach(({c,ci,cx,w})=>{const rest=c.f.every(f=>!f);const d=c.d||8;
       for(let s=0;s<6;s++){if(isSel(ci,s))hl+=`<rect class="cur" x="${cx-w/2+1}" y="${Y(s)-5.5}" width="${w-2}" height="11" rx="2"/>`;
-        if(c.f[s])g+=`<text class="fr" x="${cx}" y="${Y(s)+3.5}">${esc(c.f[s])}</text>`;
+        if(c.f[s])g+=`<text class="fr" x="${cx}" y="${Y(s)+3.5}">${esc(c.tie?'('+c.f[s]+')':c.f[s])}</text>`;
         if(ed)hit+=`<rect class="hit" x="${cx-w/2}" y="${Y(s)-5}" width="${w}" height="10" data-l="${li}" data-c="${ci}" data-s="${s}"/>`}
       if(rest){if(d===1)g+=`<rect x="${cx-5}" y="${Y(1)}" width="10" height="4"/>`;else if(d===2)g+=`<rect x="${cx-5}" y="${Y(2)-4}" width="10" height="4"/>`;
         else if(d===4)g+=`<path class="rs4" d="M${cx-2} ${Y(1)+2}l4 5l-3.5 4l4 5.5q-5-2-3 3"/>`;
@@ -331,6 +332,8 @@ const tabSvg=(L,li,ed)=>{const{ms,group,sig}=tabMeasures(L);const K=(ed?1.3:.8)/
         if(c.dot)g+=`<circle cx="${cx+7}" cy="${Y(2)+5}" r="1.3"/>`;return}
       if(d>=2){let lo=0;c.f.forEach((f,s)=>{if(f)lo=s});g+=`<path class="st" d="M${cx} ${Y(lo)+6}V${SB}"/>`}
       if(c.dot)g+=`<circle cx="${cx+4}" cy="${SB-2}" r="1.3"/>`});
+    ev.forEach((e,k)=>{if(!e.c.tie)return;const pv=k>0?ev[k-1]:null;const x1=pv?pv.cx+4:-7,x2=e.cx-e.w/2+1.5;
+      e.c.f.forEach((f,s)=>{if(!f)return;const y=Y(s)-3.2,mx=(x1+x2)/2;g+=`<path class="tie" d="M${x1} ${y}Q${mx} ${y-6.5} ${x2} ${y}"/>`})});
     /* 符尾與連桿 */
     const bm=ev.map(e=>({...e,b:e.c.f.some(f=>f)&&(e.c.d||8)>=8}));let i=0;
     while(i<bm.length){if(!bm[i].b){i++;continue}const k=Math.floor(bm[i].pos/group+1e-6);let j=i;while(j+1<bm.length&&bm[j+1].b&&Math.floor(bm[j+1].pos/group+1e-6)===k)j++;
@@ -562,8 +565,8 @@ const panel=()=>{if(!sel)return`<div class="pnl"><div class="pinfo">點譜上任
     if(c.bar)return`<div class="pnl"><div class="pr"><span class="k">記號</span>${['||','|:',':|'].map(x=>`<button data-op="tbartype" data-v="${x}" class="${c.bar===x?'on':''}">${x}</button>`).join('')}<button data-op="tdel" class="q">刪除這個記號</button><button data-op="tprev">←</button><button data-op="tnext">→</button></div>${lineOps}</div>`;
     const s=sel.s==null||sel.s<0?0:sel.s,d=c.d||8;
     return`<div class="pnl"><div class="pr"><span class="k">第${s+1}弦</span><input id="ti" value="${esc(c.f[s])}" placeholder="格數" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-label="格數"><button data-op="tok" class="on">下一格 →</button><button data-op="tprev">←</button><button data-op="tup">↑</button><button data-op="tdown">↓</button><button data-op="tclr">清除</button></div>
-     <div class="pr"><span class="k">時值</span>${[[1,'全音符'],[2,'二分'],[4,'四分'],[8,'八分'],[16,'十六分']].map(([n,t])=>`<button data-op="tdur" data-v="${n}" class="${d===n?'on':''}">${t}</button>`).join('')}<button data-op="tdot" class="${c.dot?'on':''}">附點</button><button data-op="trest">設為休止符</button></div>
-     <div class="pinfo">新的一格會沿用前一格的時值，拍數滿了會自動畫小節線、一行放不下會自動換行。電腦可以用方向鍵 ← → 換格、↑ ↓ 換弦，Enter 往右一格。</div>
+     <div class="pr"><span class="k">時值</span>${[[1,'全音符'],[2,'二分'],[4,'四分'],[8,'八分'],[16,'十六分']].map(([n,t])=>`<button data-op="tdur" data-v="${n}" class="${d===n?'on':''}">${t}</button>`).join('')}<button data-op="tdot" class="${c.dot?'on':''}">附點</button><button data-op="ttie" class="${c.tie?'on':''}">連結線</button><button data-op="trest">設為休止符</button></div>
+     <div class="pinfo">新的一格會沿用前一格的時值。按「連結線」會和前一個音連起來，空的格子會自動帶入前一個音。拍數滿了會自動畫小節線、一行放不下會自動換行。電腦可以用方向鍵 ← → 換格、↑ ↓ 換弦，Enter 往右一格。</div>
      <div class="pr"><span class="k">技巧</span>${['h','p','/','\\','b','~','x','( )'].map(x=>`<button data-op="tsym" data-v="${x}">${x}</button>`).join('')}</div>
      <div class="pr"><span class="k">這一格</span><button data-op="tins">後面加一格</button><button data-op="tbarv" data-v="|:">前面加反覆 |:</button><button data-op="tbarv" data-v=":|">後面加反覆 :|</button><button data-op="tbarv" data-v="||">後面加雙線 ||</button><button data-op="tdel" class="q">刪除這一格</button></div>
      ${lineOps}</div>`}
@@ -642,6 +645,7 @@ const op=(o,v)=>{readMeta();const L=draft.lines[sel.l];let kf=false;
    case'blank':commitCi();draft.lines.splice(sel.l+1,0,{cells:[],rb:[]});break;
    case'tabline':commitCi();draft.lines.splice(sel.l,0,{tab:[emptyCol(),emptyCol(),emptyCol(),emptyCol(),emptyCol(),emptyCol(),emptyCol(),emptyCol()]});sel={l:sel.l,c:0,s:5};kf=true;break;
    case'tdur':commitTi();L.tab[sel.c].d=+v;kf=true;break;
+   case'ttie':{commitTi();const cc=L.tab[sel.c];cc.tie=!cc.tie;if(cc.tie&&cc.f.every(x=>!x)){let k=sel.c-1;while(k>=0&&L.tab[k].bar)k--;if(k>=0)cc.f=L.tab[k].f.map(x=>x.replace(/[()]/g,''))}kf=true;break}
    case'tdot':commitTi();L.tab[sel.c].dot=!L.tab[sel.c].dot;kf=true;break;
    case'trest':L.tab[sel.c].f=['','','','','',''];kf=true;break;
    case'tbarv':commitTi();if(v==='|:')L.tab.splice(sel.c,0,{bar:v}),sel.c++;else L.tab.splice(sel.c+1,0,{bar:v});break;
