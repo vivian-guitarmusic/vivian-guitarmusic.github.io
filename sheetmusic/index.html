@@ -255,6 +255,11 @@ aside .syncbox{margin:0 4px 10px}
 .offok{color:#4a8a5c;font-weight:700;width:100%}.offno{color:#b07a2a;width:100%}
 .serr{width:100%;font-size:12px;color:var(--ch);word-break:break-all}.sbtn.ghost{background:none;color:var(--ch)}
 #upd{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;background:var(--ch);color:#fff;border:0;border-radius:999px;padding:12px 22px;font-weight:700;font-size:16px;box-shadow:0 6px 20px #0003}
+.c.b.bn{width:auto;padding-left:.9em}
+.c.b.bn .bar{left:.45em}
+.bnote{display:block;height:1.45em;line-height:1.75;font-size:.72em;font-weight:800;color:var(--ch);white-space:nowrap;padding:0 .4em 0 .15em}
+.ln.v .bnote{height:2.3em;line-height:3.2}
+#bn{height:42px;flex:1;min-width:12em;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:16px;background:var(--bg)}
 .sbtn{height:36px;border-radius:10px;border:1px solid var(--ch);background:var(--ch);color:#fff;font-weight:700;padding:0 14px}
 body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 </style>
@@ -287,7 +292,7 @@ const isChordish=k=>k==='ch'||k==='mut'||k==='';
 const parseLine=s=>{const a=Array.from(s),cells=[],rb=[];let pend=[],mk=-1;
   const flush=()=>{if(pend.length){cells.push({ch:'',att:pend});pend=[]}};
   for(let i=0;i<a.length;i++){const c=a[i];
-    if(c==='{'){const j=a.indexOf('}',i);if(j<0){cells.push({ch:c,att:pend});pend=[];continue}const t=a.slice(i+1,j).join('').trim();i=j;if(!t)continue;const k=kind(t);
+    if(c==='{'){const j=a.indexOf('}',i);if(j<0){cells.push({ch:c,att:pend});pend=[];continue}const t=a.slice(i+1,j).join('').trim();i=j;if(!t)continue;if(t[0]==='>'){const lb=cells[cells.length-1];if(lb&&lb.bar&&!pend.length)lb.note=t.slice(1);continue}const k=kind(t);
       if(k==='bar'){flush();cells.push({bar:t})}
       else if(k==='empty'){cells.push({ch:'',att:pend});pend=[]}
       else{if(isChordish(k)&&pend.some(x=>isChordish(kind(x))))flush();pend.push(t)}continue}
@@ -359,7 +364,7 @@ const segRows=sg=>TABN.map((_,s)=>(sg.lead?(sg.lead==='|'?'|':'||'):'')+sg.cols.
 const tabText=L=>{const segs=tabSegs(L);return TABN.map((n,s)=>n+'|'+segs.map(sg=>segRows(sg)[s].replace(/^\|+/,'')).join('')).join('\n')};
 const serLine=L=>{if(L.tab)return serTab(L);if(L.sec!=null)return`[${L.sec}]`;let o='';L.cells.forEach((c,i)=>{
     for(const r of L.rb)if(r.s===i&&i>0&&L.cells[i-1].ch&&KJ.test(L.cells[i-1].ch))o+='｜';
-    if(c.bar)o+=`{${c.bar}}`;else{o+=c.att.map(t=>`{${t}}`).join('');o+=c.ch||'{_}'}
+    if(c.bar)o+=`{${c.bar}}`+(c.note?`{>${c.note.replace(/[{}]/g,'')}}`:'');else{o+=c.att.map(t=>`{${t}}`).join('');o+=c.ch||'{_}'}
     for(const r of L.rb)if(r.e===i+1)o+=`《${r.r}》`});return o};
 const parseBody=b=>{const out=[];String(b).split('\n').forEach(l=>{if(!l.trim()){out.push({cells:[],rb:[]});return}if(/^\s*\{tab\}/.test(l)){out.push(parseTab(l));return}
   const m=l.match(SECL)||l.match(SEC2);if(m&&!/^\s*\[[1-9]/.test(l)){out.push({sec:m[1].trim()});if(m[2]&&m[2].trim())out.push(l.includes('{')?parseLine(m[2]):legacy(m[2],null));return}
@@ -462,7 +467,7 @@ const render=(lines,shift,fl,ed)=>{let h='';
     const hasA=L.cells.some(c=>c.att&&c.att.length),hasL=L.cells.some(c=>c.ch),hasV=L.cells.some(c=>c.att&&c.att.some(t=>kind(t)==='volta')),hasR=furi&&L.rb.length;
     let x='';L.cells.forEach((c,i)=>{
       if(hasR)for(const r of L.rb)if(r.s===i)x+=`<span class="g"><span class="rt">${esc(kata?toK(r.r):toH(r.r))}</span>`;
-      if(c.bar)x+=`<span class="c b${S(i)}" data-l="${li}" data-c="${i}"><i class="bar ${BARS.get(c.bar)||''}"></i></span>`;
+      if(c.bar)x+=`<span class="c b${c.note?' bn':''}${S(i)}" data-l="${li}" data-c="${i}"><i class="bar ${BARS.get(c.bar)||''}"></i>${c.note?`<span class="bnote">${esc(c.note)}</span>`:''}</span>`;
       else x+=`<span class="c${c.ch?'':' e'}${S(i)}" data-l="${li}" data-c="${i}"><span class="a">${attHtml(c.att,shift,fl)}</span><span class="l">${c.ch===' '||!c.ch?'\u00a0':esc(c.ch)}</span></span>`;
       if(hasR)for(const r of L.rb)if(r.e===i+1)x+='</span>'});
     h+=`<div class="ln${hasR?' r':''}${hasV?' v':''}${hasL?'':' nol'}${hasA?'':' noa'}">${x}</div>`});
@@ -480,7 +485,7 @@ const fitAll=()=>requestAnimationFrame(()=>document.querySelectorAll('.sheet').f
 
 const exportText=(lines,shift,fl)=>lines.map(L=>{if(L.tab)return tabText(L);if(L.sec!=null)return`[${L.sec}]`;if(!L.cells.length)return'';let c='',y='',yw=0,col=0;
   const padY=n=>{if(yw<n){y+=' '.repeat(n-yw);yw=n}};
-  L.cells.forEach(x=>{if(x.bar){col=Math.max(col,c.length?c.length+1:0);c=c.padEnd(col)+x.bar;padY(col+x.bar.length+1);col=Math.max(c.length,yw)+1;return}
+  L.cells.forEach(x=>{if(x.bar){col=Math.max(col,c.length?c.length+1:0);c=c.padEnd(col)+x.bar+(x.note?' '+x.note:'');padY(col+x.bar.length+1);col=Math.max(c.length,yw)+1;return}
     const t=x.att.filter(a=>kind(a)!=='volta').map(a=>kind(a)==='ch'?tc(a,shift,fl):a).join('');if(t){if(c.length&&c.length>=col)col=c.length+1;c=c.padEnd(col)+t}
     padY(col);if(x.ch){y+=x.ch;yw+=cw(x.ch);col+=cw(x.ch)}else col+=t.length+1});
   c=c.replace(/\s+$/,'');y=y.replace(/\s+$/,'');return c&&y?c+'\n'+y:c||y}).join('\n');
@@ -576,7 +581,11 @@ const panel=()=>{if(!sel)return`<div class="pnl"><div class="pinfo">點譜上任
   if(L.sec!=null)return`<div class="pnl"><div class="pr"><span class="k">段落</span>${SECS.map(x=>`<button data-op="secname" data-v="${x}" class="${L.sec===x?'on':''}">${x}</button>`).join('')}</div>${lineOps}</div>`;
   if(!L.cells.length||sel.c<0)return`<div class="pnl"><div class="pr"><span class="k">空行</span><button data-op="addcell">加一格放和弦</button></div>${lineOps}</div>`;
   const c=L.cells[sel.c];
-  if(c.bar)return`<div class="pnl"><div class="pr"><span class="k">小節線</span>${[...BARS.keys()].filter(x=>x!==':|:').map(x=>`<button data-op="bartype" data-v="${x}" class="${c.bar===x?'on':''}">${x}</button>`).join('')}<button data-op="delcell" class="q">刪除小節線</button><button data-op="prev">←</button><button data-op="next">→</button></div>${lineOps}</div>`;
+  if(c.bar)return`<div class="pnl"><div class="pr"><span class="k">小節線</span>${[...BARS.keys()].filter(x=>x!==':|:').map(x=>`<button data-op="bartype" data-v="${x}" class="${c.bar===x?'on':''}">${x}</button>`).join('')}<button data-op="delcell" class="q">刪除小節線</button><button data-op="prev">←</button><button data-op="next">→</button></div>
+   <div class="pr"><span class="k">加空格</span><button data-op="emptybefore">前面加空格</button><button data-op="emptyafter">後面加空格</button></div>
+   <div class="pr"><span class="k">標示</span>${['回▲','回△','回★','回☆','to ▲','to ★','Fine','D.C.','D.S.'].map(x=>`<button data-op="bnote" data-v="${x}" class="${c.note===x?'on':''}">${x}</button>`).join('')}</div>
+   <div class="pr"><span class="k">自己輸入</span><input id="bn" value="${esc(c.note||'')}" placeholder="例如：回副歌、3rd time to end" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="小節線標示"><button data-op="bnote" class="on">套用</button>${c.note?'<button data-op="bnclr">清除標示</button>':''}</div>
+   ${lineOps}</div>`;
   return`<div class="pnl">
    <div class="pr"><input id="ci" value="${esc(getChord(c))}" placeholder="和弦" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-label="和弦"><button data-op="ok" class="on">下一格 →</button><button data-op="space">＋空格</button><button data-op="prev">←</button><button data-op="clr">清除和弦</button></div>
    <div class="pinfo">在和弦框按空白鍵，會在這格後面多一個空格，和弦可以放在兩個字中間。</div>
@@ -637,6 +646,9 @@ const op=(o,v)=>{readMeta();const L=draft.lines[sel.l];let kf=false;
      else{cc.ch=ch[0];ch.slice(1).forEach((x,k)=>insCell(L,sel.c+1+k,{ch:x,att:[]}))}
      if(!L.cells.length)sel.c=-1;toast('已修改');break}
    case'delchar':{commitCi();const cc=L.cells[sel.c];if(cc.att.length){const nx=L.cells[sel.c+1];if(nx&&!nx.bar&&!nx.att.length&&nx.ch){nx.att=cc.att;delCell(L,sel.c)}else cc.ch=''}else delCell(L,sel.c);if(!L.cells.length)sel.c=-1;else sel.c=Math.min(sel.c,L.cells.length-1);break}
+   case'bnote':{const cc=L.cells[sel.c];const t=(v!=null?v:($('bn')?$('bn').value:'')).replace(/[{}]/g,'').trim();if(t)cc.note=t;else delete cc.note;break}
+   case'bnclr':delete L.cells[sel.c].note;break;
+   case'emptybefore':insCell(L,sel.c,{ch:'',att:[]});kf=true;break;
    case'emptyafter':commitCi();insCell(L,sel.c+1,{ch:'',att:[]});sel.c++;kf=true;break;
    case'emptyafterv':commitCi();insCell(L,sel.c+1,{ch:'',att:[v]});break;
    case'addcell':L.cells=[{ch:'',att:[]}];L.rb=[];sel.c=0;kf=true;break;
@@ -716,7 +728,7 @@ document.addEventListener('click',async e=>{
   }
   paint()});
 document.addEventListener('keydown',e=>{
-  if(mode==='edit'&&sel&&draft&&draft.lines[sel.l]&&draft.lines[sel.l].tab&&/^Arrow/.test(e.key)&&(e.target.id==='ti'||!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))){e.preventDefault();op({ArrowRight:'tnext',ArrowLeft:'tprev',ArrowUp:'tup',ArrowDown:'tdown'}[e.key]);return}if(e.target.id==='ci'&&e.key===' '){e.preventDefault();op('space')}else if(e.target.id==='ci'&&e.key==='Enter'){e.preventDefault();op('ok')}else if(e.target.id==='cx'&&e.key==='Enter'){e.preventDefault();op('chtext')}else if(e.target.id==='li'&&e.key==='Enter'){e.preventDefault();op('lapply')}else if(e.target.id==='ti'&&e.key==='Enter'){e.preventDefault();op('tok')}});
+  if(mode==='edit'&&sel&&draft&&draft.lines[sel.l]&&draft.lines[sel.l].tab&&/^Arrow/.test(e.key)&&(e.target.id==='ti'||!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))){e.preventDefault();op({ArrowRight:'tnext',ArrowLeft:'tprev',ArrowUp:'tup',ArrowDown:'tdown'}[e.key]);return}if(e.target.id==='ci'&&e.key===' '){e.preventDefault();op('space')}else if(e.target.id==='ci'&&e.key==='Enter'){e.preventDefault();op('ok')}else if(e.target.id==='cx'&&e.key==='Enter'){e.preventDefault();op('chtext')}else if(e.target.id==='li'&&e.key==='Enter'){e.preventDefault();op('lapply')}else if(e.target.id==='ti'&&e.key==='Enter'){e.preventDefault();op('tok')}else if(e.target.id==='bn'&&e.key==='Enter'){e.preventDefault();op('bnote')}});
 document.addEventListener('input',e=>{if(e.target.id==='q2'){q=e.target.value;$('hl').innerHTML=homeList();return}if(e.target.id==='ci'&&/\s/.test(e.target.value)){e.target.value=e.target.value.replace(/\s/g,'');op('space');return}if(e.target.id==='q'){q=e.target.value;renderList();return}if(e.target.id==='spd'){spd=+e.target.value}});
 document.addEventListener('change',e=>{if(mode==='edit'&&e.target.id==='f-key'){readMeta();commitCi();paint()}});
 addEventListener('resize',()=>{mode==='play'?layoutPlay():fitAll()});
