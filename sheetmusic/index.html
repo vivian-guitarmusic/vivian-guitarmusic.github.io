@@ -253,6 +253,7 @@ aside .syncbox{margin:0 4px 10px}
 .sdot.ok{background:#5a9e6e}.sdot.err{background:var(--ch)}.sdot.busy{background:#d9a441}
 .offok{color:#4a8a5c;font-weight:700;width:100%}.offno{color:#b07a2a;width:100%}
 .serr{width:100%;font-size:12px;color:var(--ch);word-break:break-all}.sbtn.ghost{background:none;color:var(--ch)}
+#upd{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;background:var(--ch);color:#fff;border:0;border-radius:999px;padding:12px 22px;font-weight:700;font-size:16px;box-shadow:0 6px 20px #0003}
 .sbtn{height:36px;border-radius:10px;border:1px solid var(--ch);background:var(--ch);color:#fff;font-weight:700;padding:0 14px}
 body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 </style>
@@ -727,7 +728,8 @@ takeToken();songs=LS.get('songs',[]);lastSongs=JSON.stringify(songs);Object.assi
 {const p=LS.get('prefs',{});two=!!p.two;fs=p.fs||19;fitMode=p.fitMode!==false;furi=p.furi!==false;kata=!!p.kata}
 cur=songs[0]?songs[0].id:null;mode='home';paint();doSync();
 const checkOff=async()=>{try{const ks=await caches.keys();for(const k of ks){if(await (await caches.open(k)).match('./index.html')){offReady=true;break}}}catch(_){}showSync()};
-if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>setTimeout(checkOff,800)).catch(()=>{});checkOff()}
+const newVer=()=>{if($('upd'))return;const d=document.createElement('button');d.id='upd';d.textContent='譜本有新版本，點這裡更新';d.onclick=()=>{try{saveDraft(false);persist()}catch(_){}location.reload()};document.body.appendChild(d)};
+if('serviceWorker' in navigator){let had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)newVer();had=true});navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>setTimeout(checkOff,800)).catch(()=>{});checkOff()}
 }
 </script>
 </body>

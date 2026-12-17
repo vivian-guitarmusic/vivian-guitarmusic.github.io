@@ -1,5 +1,5 @@
 // 我的譜本：離線快取
-const CACHE = 'sheetmusic-v5';
+const CACHE = 'sheetmusic-v6';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
