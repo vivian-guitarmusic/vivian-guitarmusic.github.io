@@ -256,12 +256,14 @@ aside .syncbox{margin:0 4px 10px}
 .serr{width:100%;font-size:12px;color:var(--ch);word-break:break-all}.sbtn.ghost{background:none;color:var(--ch)}
 #upd{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;background:var(--ch);color:#fff;border:0;border-radius:999px;padding:12px 22px;font-weight:700;font-size:16px;box-shadow:0 6px 20px #0003}
 .c.m .l{color:var(--ch);font-weight:700;padding-right:.15em}
-.c.b.bn{width:auto;padding-left:.9em}
-.c.b.bn .bar{left:.45em}
-.bnote{display:block;height:1.45em;line-height:1.75;font-size:.72em;font-weight:800;color:var(--ch);white-space:nowrap;padding:0 .4em 0 .15em}
-.ln.v .bnote{height:2.75em;line-height:4.1}
+.c.b.bn{width:auto;padding-left:.8em}
+.c.b.bn .bar{left:.4em}
+.bnote{display:flex;align-items:flex-end;height:1.45em;white-space:nowrap;padding:0 .35em 0 0}
+.bnote b{font-size:.86em;line-height:1.686;font-weight:700;color:var(--ch)}
+.ln.v .bnote{height:2.75em}
 #bn{height:42px;flex:1;min-width:12em;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:16px;background:var(--bg)}
 .ed .ln .c.e .a{display:flex;align-items:flex-end}
+.spanall{column-span:all;-webkit-column-span:all}
 .phd{justify-self:center;border:0;background:var(--hi);color:var(--ch);font-size:13px;font-weight:700;border-radius:999px;padding:4px 16px;min-height:30px;margin:-4px 0 2px}
 .pnl.min>:not(.phd):not(:nth-child(2)){display:none}
 .sbtn{height:36px;border-radius:10px;border:1px solid var(--ch);background:var(--ch);color:#fff;font-weight:700;padding:0 14px}
@@ -465,16 +467,16 @@ const attHtml=(att,shift,fl)=>{let v='',a='';att.forEach(t=>{const k=kind(t);
   else if(k==='ch')a+=`<span class="ch">${esc(tc(t,shift,fl))}</span>`;
   else if(k==='sym')a+=`<span class="sym">${esc(t)}</span>`;
   else a+=`<span class="${k===''?'ch':'mut'}">${esc(t)}</span>`});return v+`<span class="ai">${a}</span>`};
-const render=(lines,shift,fl,ed)=>{let h='';
+const render=(lines,shift,fl,ed)=>{let h='',lastSec=-1;
   lines.forEach((L,li)=>{const S=(c)=>ed&&sel&&sel.l===li&&sel.c===c?' sel':'';
-    if(L.tab){h+=tabSvg(L,li,ed);return}
-    if(L.sec!=null){h+=`<div><span class="tag${S(-1)}" data-l="${li}" data-c="-1">${esc(L.sec)}</span></div>`;return}
+    if(L.tab){const k=h.lastIndexOf('<div class="sect">');if(k>=0&&k===lastSec&&h.endsWith('</div>')&&h.indexOf('</div>',k)===h.length-6)h=h.slice(0,k)+'<div class="sect spanall">'+h.slice(k+18);h+=`<div class="spanall">${tabSvg(L,li,ed)}</div>`;return}
+    if(L.sec!=null){lastSec=h.length;h+=`<div class="sect"><span class="tag${S(-1)}" data-l="${li}" data-c="-1">${esc(L.sec)}</span></div>`;return}
     if(!L.cells.length){h+=`<div class="gap${S(-1)}" data-l="${li}" data-c="-1"></div>`;return}
     const hasA=L.cells.some(c=>c.att&&c.att.length),hasL=L.cells.some(c=>c.ch),hasV=L.cells.some(c=>c.att&&c.att.some(t=>kind(t)==='volta')),hasR=furi&&L.rb.length;
     let x='';L.cells.forEach((c,i)=>{
       if(hasR)for(const r of L.rb)if(r.s===i)x+=`<span class="g"><span class="rt">${esc(kata?toK(r.r):toH(r.r))}</span>`;
       if(c.mark)x+=`<span class="c m${S(i)}" data-l="${li}" data-c="${i}"><span class="a"><span class="ai">${hasL?'':`<span class="sym">${esc(c.mark)}</span>`}</span></span><span class="l">${hasL?esc(c.mark):''}</span></span>`;
-      else if(c.bar)x+=`<span class="c b${c.note?' bn':''}${S(i)}" data-l="${li}" data-c="${i}"><i class="bar ${BARS.get(c.bar)||''}"></i>${c.note?`<span class="bnote">${esc(c.note)}</span>`:''}</span>`;
+      else if(c.bar)x+=`<span class="c b${c.note?' bn':''}${S(i)}" data-l="${li}" data-c="${i}"><i class="bar ${BARS.get(c.bar)||''}"></i>${c.note?`<span class="bnote"><b>${esc(c.note)}</b></span>`:''}</span>`;
       else x+=`<span class="c${c.ch?'':' e'}${S(i)}" data-l="${li}" data-c="${i}"><span class="a">${attHtml(c.att,shift,fl)}</span><span class="l">${c.ch===' '||!c.ch?'\u00a0':esc(c.ch)}</span></span>`;
       if(hasR)for(const r of L.rb)if(r.e===i+1)x+='</span>'});
     h+=`<div class="ln${hasR?' r':''}${hasV?' v':''}${hasL?'':' nol'}${hasA?'':' noa'}">${x}</div>`});
