@@ -261,13 +261,14 @@ const SH=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],FL=['C','Db','D'
 const NI={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
 const ni=(l,a)=>(NI[l]+(a==='#'?1:a==='b'?-1:0)+12)%12;
 const CR=/^(#|b)?([A-G])(#|b)?([^\/]*)(?:\/(#|b)?([A-G])(#|b)?)?$/;
-const QR=/^(maj|min|m|M|dim|aug|sus|add|\+|°|ø|[0-9]|\(|\)|#|b)*$/;
+const QR=/^(maj|min|m|M|dim|aug|sus|add|\+|-|°|ø|[0-9]|\(|\)|#|b)*$/;
+const CSPL=/-(?=[A-G])/;
 const isCh=t=>{const m=t.match(CR);return !!m&&QR.test(m[4])&&!(m[1]&&m[3])&&!(m[5]&&m[7])};
 const tcp=(p,s,fl)=>{const m=p.match(CR);if(!m||!QR.test(m[4]))return p;const N=fl?FL:SH;let r=N[(ni(m[2],m[1]||m[3])+s+120)%12]+m[4];if(m[6])r+='/'+N[(ni(m[6],m[5]||m[7])+s+120)%12];return r};
-const tc=(t,s,fl)=>t.split('-').map(p=>tcp(p,s,fl)).join('-');
+const tc=(t,s,fl)=>t.split(CSPL).map(p=>tcp(p,s,fl).replace(/m7b5/,'m7-5')).join('-');
 const BARS=new Map([['|',''],['||','dbl'],['|:','rs'],[':|','re'],[':|:','dbl']]);
 const SYMS=['★','☆','▲','△'];
-const kind=t=>BARS.has(t)?'bar':/^\[[1-9]\.?$/.test(t)?'volta':SYMS.includes(t)?'sym':t==='_'?'empty':/^([x×*]\d+|\.|%|\/|N\.?C\.?)$/i.test(t)?'mut':t.split('-').every(p=>p&&isCh(p))?'ch':'';
+const kind=t=>BARS.has(t)?'bar':/^\[[1-9]\.?$/.test(t)?'volta':SYMS.includes(t)?'sym':t==='_'?'empty':/^([x×*]\d+|\.|%|\/|N\.?C\.?)$/i.test(t)?'mut':t.split(CSPL).every(p=>p&&isCh(p))?'ch':'';
 const isCL=l=>{const ts=l.trim().split(/\s+/);return !!l.trim()&&ts.every(kind)&&ts.some(t=>kind(t)!=='mut')};
 const SECL=/^\s*\[([^\]\d_][^\]]*)\]\s*(.*)$/,SEC2=/^\s*(Intro|Verse|Pre-?Chorus|Chorus|Bridge|Interlude|Solo|Outro|Ending|前奏|主歌|導歌|副歌|間奏|尾奏)\s*[:：]\s*(.*)$/i;
 const WR=/[\u1100-\u115f\u2e80-\u303e\u3040-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/;
