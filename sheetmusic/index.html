@@ -110,12 +110,10 @@ main{padding:18px clamp(16px,3vw,40px) 0}
 .vt{position:absolute;left:0;top:0;height:1.55em;width:4em;border-left:1.5px solid var(--soft);border-top:1.5px solid var(--soft);font-size:.6em;padding:0 5px;color:var(--soft);font-weight:700;line-height:1.4}
 .g{position:relative;display:inline-flex;align-items:flex-end}
 .kp{break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid}
-.ln.vs,.gap.vs,.sect.vs{position:relative}
-.ln.vs:not(.pl),.gap.vs:not(.pl),.sect.vs:not(.pl){padding-left:.7em}
-.vs::before{content:"";position:absolute;left:.1em;top:-.15em;bottom:-.15em;border-left:1.5px solid var(--soft)}
-.vs.pl::before{left:.6em}
-.vs1::before{top:0}
-.ln.vs1 .vt{left:-1em}
+.sect.sv{position:relative}
+.svt{position:absolute;left:0;top:.4em;width:10em;max-width:100%;height:1.85em;border-left:1.5px solid var(--soft);border-top:1.5px solid var(--soft);box-sizing:border-box;pointer-events:none}
+.svt b{position:absolute;left:.3em;top:.1em;font-size:.6em;line-height:1.2;color:var(--soft);font-weight:700}
+.sect.sv .tag{margin-left:1.4em}
 .rt{position:absolute;left:50%;transform:translateX(-50%);top:2.95em;font-size:.5em;line-height:1.2;white-space:nowrap;color:var(--soft)}
 .ln.v .rt{top:5.55em}.ln.noa .rt{top:.1em}
 .c.b{width:.9em;align-self:stretch}
@@ -491,30 +489,24 @@ const attHtml=(att,shift,fl)=>{let v='',a='';att.forEach(t=>{const k=kind(t);
   else if(k==='ch')a+=`<span class="ch">${esc(tc(t,shift,fl))}</span>`;
   else if(k==='sym')a+=`<span class="sym">${esc(t)}</span>`;
   else a+=`<span class="${k===''?'ch':'mut'}">${esc(t)}</span>`});return v+`<span class="ai">${a}</span>`};
-/* 房號跨好幾行：開頭在一行的第一個字時，一直延伸到下一個房號（號碼比較大）；最後一房延伸到這一段結束 */
-const voltaSpan=lines=>{const sp=new Array(lines.length).fill(0),vs=[];
-  lines.forEach((L,li)=>{if(!L.cells)return;L.cells.forEach((c,i)=>{if(c.att)c.att.forEach(t=>{if(kind(t)==='volta')vs.push({li,i,n:+t.replace(/\D/g,'')})})})});
-  vs.forEach((v,k)=>{const L=lines[v.li],first=L.cells.findIndex(c=>!c.bar&&!c.mark);if(v.i!==first&&v.i!==0)return;
-    const nx=vs[k+1];if(nx&&nx.li===v.li)return;let end=v.li;
-    if(nx&&nx.n>v.n)end=nx.li-1;else for(let j=v.li+1;j<lines.length&&lines[j].sec==null;j++)end=j;
-    while(end>v.li&&(lines[end].tab||lines[end].sec!=null||(lines[end].cells&&!lines[end].cells.length)))end--;
-    if(end>v.li)for(let j=v.li;j<=end;j++)if(!lines[j].tab)sp[j]=j===v.li?1:2});
-  return sp};
-const render=(lines,shift,fl,ed)=>{let h='',kp=-1;const PL=lines.some(L=>L.cells&&L.cells[0]&&L.cells[0].mark)?' pl':'',VS=voltaSpan(lines);
+/* 段落第一行的開頭有房號 → 房號畫在段落標籤上，像「┌1. Bridge」 */
+const secVolta=lines=>{const sec={},strip={};lines.forEach((L,li)=>{if(L.sec==null)return;let j=li+1;while(j<lines.length&&lines[j].cells&&!lines[j].cells.length)j++;const N=lines[j];if(!N||!N.cells)return;
+  const c=N.cells.find(x=>!x.bar&&!x.mark&&x.tnote==null);const v=c&&c.att&&c.att.find(t=>kind(t)==='volta');if(v){sec[li]=v.replace(/\D/g,'');strip[j]=1}});return{sec,strip}};
+const render=(lines,shift,fl,ed)=>{let h='',kp=-1;const PL=lines.some(L=>L.cells&&L.cells[0]&&L.cells[0].mark)?' pl':'',SV=secVolta(lines);
   const closeKp=()=>{if(kp>=0){h+='</div>';kp=-1}};
-  lines.forEach((L,li)=>{const S=(c)=>ed&&sel&&sel.l===li&&sel.c===c?' sel':'',VC=VS[li]?' vs'+(VS[li]===1?' vs1':''):'';
+  lines.forEach((L,li)=>{const S=(c)=>ed&&sel&&sel.l===li&&sel.c===c?' sel':'';
     if(L.tab){if(kp>=0)h=h.slice(0,kp)+'<div class="kp spanall">'+h.slice(kp+16);h+=`<div class="spanall">${tabSvg(L,li,ed)}</div>`;closeKp();return}
-    if(L.sec!=null){closeKp();kp=h.length;h+='<div class="kp">';h+=`<div class="sect${PL}${VC}"><span class="tag${S(-1)}" data-l="${li}" data-c="-1">${esc(L.sec)}</span></div>`;return}
-    if(!L.cells.length){h+=`<div class="gap${PL}${VC}${S(-1)}" data-l="${li}" data-c="-1"></div>`;return}
-    const hasA=L.cells.some(c=>c.att&&c.att.length),hasL=L.cells.some(c=>c.ch),hasV=L.cells.some(c=>c.att&&c.att.some(t=>kind(t)==='volta')),hasR=furi&&L.rb.length;
+    if(L.sec!=null){closeKp();kp=h.length;h+='<div class="kp">';const sv=SV.sec[li];h+=`<div class="sect${PL}${sv?' sv':''}">${sv?`<span class="svt"><b>${sv}.</b></span>`:''}<span class="tag${S(-1)}" data-l="${li}" data-c="-1">${esc(L.sec)}</span></div>`;return}
+    if(!L.cells.length){h+=`<div class="gap${PL}${S(-1)}" data-l="${li}" data-c="-1"></div>`;return}
+    const hasA=L.cells.some(c=>c.att&&c.att.length),hasL=L.cells.some(c=>c.ch),hasV=!SV.strip[li]&&L.cells.some(c=>c.att&&c.att.some(t=>kind(t)==='volta')),hasR=furi&&L.rb.length;
     let x='';L.cells.forEach((c,i)=>{
       if(hasR)for(const r of L.rb)if(r.s===i)x+=`<span class="g"><span class="rt">${esc(kata?toK(r.r):toH(r.r))}</span>`;
       if(c.mark)x+=`<span class="c m${i===0?' h':''}${S(i)}" data-l="${li}" data-c="${i}"><span class="a"><span class="ai">${hasL?'':`<span class="sym">${esc(c.mark)}</span>`}</span></span><span class="l">${hasL?esc(c.mark):''}</span></span>`;
       else if(c.tnote!=null){const nb=`<b class="nt">${esc(c.tnote)}</b>`;x+=`<span class="c tn${S(i)}" data-l="${li}" data-c="${i}"><span class="a"><span class="ai">${hasL?'':nb}</span></span><span class="l">${hasL?nb:''}</span></span>`}
       else if(c.bar){const nb=c.note?`<b class="nt">${esc(c.note)}</b>`:'';x+=`<span class="c b${c.note?' bn':''}${S(i)}" data-l="${li}" data-c="${i}"><i class="bar ${BARS.get(c.bar)||''}"></i><span class="a"><span class="ai">${hasL?'':nb}</span></span><span class="l">${hasL?(nb||'\u00a0'):''}</span></span>`}
-      else x+=`<span class="c${c.ch?'':' e'}${S(i)}" data-l="${li}" data-c="${i}"><span class="a">${attHtml(c.att,shift,fl)}</span><span class="l">${c.ch===' '||!c.ch?'\u00a0':esc(c.ch)}</span></span>`;
+      else x+=`<span class="c${c.ch?'':' e'}${S(i)}" data-l="${li}" data-c="${i}"><span class="a">${attHtml(SV.strip[li]?c.att.filter(t=>kind(t)!=='volta'):c.att,shift,fl)}</span><span class="l">${c.ch===' '||!c.ch?'\u00a0':esc(c.ch)}</span></span>`;
       if(hasR)for(const r of L.rb)if(r.e===i+1)x+='</span>'});
-    h+=`<div class="ln${PL}${VC}${hasR?' r':''}${hasV?' v':''}${hasL?'':' nol'}${hasA?'':' noa'}">${x}</div>`;closeKp()});
+    h+=`<div class="ln${PL}${hasR?' r':''}${hasV?' v':''}${hasL?'':' nol'}${hasA?'':' noa'}">${x}</div>`;closeKp()});
   closeKp();return h};
 /* 和弦太長時自動把後面的字往後推，小房的線畫到下一條小節線 */
 const fit=root=>{if(!root)return;root.querySelectorAll('.tg').forEach(tg=>{let top=null;tg.querySelectorAll('svg.tm').forEach((s,i)=>{const t=s.getBoundingClientRect().top;s.classList.toggle('row1',i===0||top==null||Math.abs(t-top)>4);top=t})});const fsz=parseFloat(getComputedStyle(root).fontSize)||18,gap=fsz*.3;
@@ -524,7 +516,7 @@ const fit=root=>{if(!root)return;root.querySelectorAll('.tg').forEach(tg=>{let t
       if(pr!=null&&Math.abs(cr.top-top)<4){const d=pr+gap-cr.left;if(d>0&&i>0){const p=cs[i-1];p.style.marginRight=(parseFloat(p.style.marginRight)||0)+d+'px'}}
       const r2=c.getBoundingClientRect();top=r2.top;pr=b?r2.right-gap*.6:r2.left+ai.getBoundingClientRect().width});
     ln.querySelectorAll('.vt').forEach(vt=>{const c=vt.closest('.c'),i=cs.indexOf(c),nb=cs.slice(i+1).find(x=>x.classList.contains('b'));const l=vt.getBoundingClientRect().left;
-      vt.style.width=ln.classList.contains('vs1')?Math.max(30,Math.max(...cs.map(x=>x.getBoundingClientRect().right))-l+6)+'px':nb&&Math.abs(nb.getBoundingClientRect().top-c.getBoundingClientRect().top)<4?Math.max(30,nb.getBoundingClientRect().left+nb.offsetWidth/2-l-2)+'px':'5em'})})};
+      vt.style.width=nb&&Math.abs(nb.getBoundingClientRect().top-c.getBoundingClientRect().top)<4?Math.max(30,nb.getBoundingClientRect().left+nb.offsetWidth/2-l-2)+'px':'5em'})})};
 const fitAll=()=>requestAnimationFrame(()=>document.querySelectorAll('.sheet').forEach(fit));
 
 const exportText=(lines,shift,fl)=>lines.map(L=>{if(L.tab)return tabText(L);if(L.sec!=null)return`[${L.sec}]`;if(!L.cells.length)return'';let c='',y='',yw=0,col=0;
