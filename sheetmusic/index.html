@@ -337,8 +337,8 @@ const parseLine=s=>{const a=Array.from(s),cells=[],rb=[];let pend=[],mk=-1;
   return{cells,rb}};
 /* ---------- 六線譜 ---------- */
 const TABN=['e','B','G','D','A','E'];
-const parseTab=s=>({tab:s.replace(/^\s*\{tab\}/,'').trim().split(/\s+/).filter(Boolean).map(t=>{if(BARS.has(t))return{bar:t};const[fp,dp='8']=t.split('/');const d=[1,2,4,8,16].includes(parseInt(dp))?parseInt(dp):8;const vm=/v(\d)/.exec(dp);return{f:fp.split(',').concat(['','','','','','']).slice(0,6).map(x=>x==='-'?'':x),d,dot:/\./.test(dp),tie:/t/.test(dp),v:vm?vm[1]:''}})});
-const serTab=L=>'{tab}'+L.tab.map(c=>c.bar||c.f.map(x=>String(x).replace(/[,\s{}\/]/g,'')).join(',')+'/'+(c.d||8)+(c.dot?'.':'')+(c.tie?'t':'')+(c.v?'v'+c.v:'')).join(' ');
+const parseTab=s=>{const tk=s.replace(/^\s*\{tab\}/,'').trim().split(/\s+/).filter(Boolean);const pick=tk[0]==='@pick';if(pick)tk.shift();return{pick,tab:tk.map(t=>{if(BARS.has(t))return{bar:t};const[fp,dp='8']=t.split('/');const d=[1,2,4,8,16].includes(parseInt(dp))?parseInt(dp):8;const vm=/v(\d)/.exec(dp);return{f:fp.split(',').concat(['','','','','','']).slice(0,6).map(x=>x==='-'?'':x),d,dot:/\./.test(dp),tie:/t/.test(dp),v:vm?vm[1]:''}})}};
+const serTab=L=>'{tab}'+(L.pick?'@pick ':'')+L.tab.map(c=>c.bar||c.f.map(x=>String(x).replace(/[,\s{}\/]/g,'')).join(',')+'/'+(c.d||8)+(c.dot?'.':'')+(c.tie?'t':'')+(c.v?'v'+c.v:'')).join(' ');
 const emptyCol=(d=8,dot=false)=>({f:['','','','','',''],d,dot});
 let curTime='4/4';
 const qlen=c=>(4/(c.d||8))*(c.dot?1.5:1);
@@ -347,7 +347,7 @@ const tabMeasures=L=>{const m0=String(curTime).match(/(\d+)\s*\/\s*(\d+)/)||[0,4
   L.tab.forEach((c,ci)=>{
     if(c.bar){if(m.cols.length){m.end=c.bar;m.endIdx=ci;ms.push(m);m={cols:[],start:null,end:'|'};acc=0}
       else if(c.bar==='|:'||!ms.length){m.start=c.bar;m.startIdx=ci}else{ms[ms.length-1].end=c.bar;ms[ms.length-1].endIdx=ci}return}
-    m.cols.push([c,ci,acc]);acc+=qlen(c);if(acc>=ML-1e-6){ms.push(m);m={cols:[],start:null,end:'|'};acc=0}});
+    m.cols.push([c,ci,acc]);acc+=qlen(c);if(acc>=ML-1e-6&&!(L.pick&&!ms.length)){ms.push(m);m={cols:[],start:null,end:'|'};acc=0}});
   if(m.cols.length||m.start)ms.push(m);if(ms.length)ms[ms.length-1].final=true;
   return{ms,group:(+m0[2]===8&&+m0[1]%3===0)?1.5:1,sig:[m0[1],m0[2]]}};
 const ringR=c=>Math.max(5.4,Math.max(...c.f.map(f=>f.length),1)*3.1+2.4);
@@ -642,7 +642,7 @@ const panel=()=>{if(!sel)return`<div class="pnl"><div class="pinfo">點譜上任
      <div class="pinfo">新的一格會沿用前一格的時值。按「連結線」會和前一個音連起來，空的格子會自動帶入前一個音。拍數滿了會自動畫小節線、一行放不下會自動換行。電腦鍵盤（跟 Guitar Pro 一樣）：直接按數字寫上去（連按兩個數字＝兩位數，例 1 2 → 12），回到舊的音再按數字會蓋掉；方向鍵 ← → 換格、↑ ↓ 換弦；Delete 刪掉這個音；+ 時值短一級、- 長一級；. 附點；L 連結線；H 槌音／勾音、S 滑音（都是在前一個音上按，再按一次取消）；⌘／Ctrl＋C 複製這個小節、⌘／Ctrl＋V 貼在這個小節後面；X 悶音。</div>
      <div class="pr"><span class="k">技巧</span><button data-op="tfx" data-v="h" class="${/[hp]$/.test(c.f[s]||'')?'on':''}">H/P 槌勾音</button><button data-op="tfx" data-v="s" class="${/s$/.test(c.f[s]||'')?'on':''}">S 滑音</button><button data-op="tfx" data-v="u" class="${/^u/.test(c.f[s]||'')?'on':''}">／滑入（從下）</button><button data-op="tfx" data-v="d" class="${/^d/.test(c.f[s]||'')?'on':''}">＼滑入（從上）</button>${['b','~','x','( )'].map(x=>`<button data-op="tsym" data-v="${x}">${x}</button>`).join('')}</div>
      <div class="pr"><span class="k">房號</span>${['1','2','3'].map(n=>`<button data-op="tvolta" data-v="${n}" class="${c.v===n?'on':''}">${n}.房</button>`).join('')}<span class="pinfo" style="margin:0">放在那一房的第一個音；有 :| 會框到 :| 為止，沒有就框一個小節</span></div>
-     <div class="pr"><span class="k">小節</span><button data-op="tmcopy">複製這個小節</button><button data-op="tmpaste" class="${tabClip?'':'q'}">貼在這個小節後面</button><button data-op="tmover" class="${tabClip?'':'q'}">貼上蓋掉這個小節</button>${tabClip?`<span class="pinfo" style="margin:0">已複製 ${tabClip.length} 格</span>`:''}</div>
+     <div class="pr"><span class="k">小節</span><button data-op="tpick" class="${L.pick?'on':''}">弱起拍</button><button data-op="tbarafter">這裡換小節 |</button><button data-op="tmcopy">複製這個小節</button><button data-op="tmpaste" class="${tabClip?'':'q'}">貼在這個小節後面</button><button data-op="tmover" class="${tabClip?'':'q'}">貼上蓋掉這個小節</button>${tabClip?`<span class="pinfo" style="margin:0">已複製 ${tabClip.length} 格</span>`:''}</div>
      <div class="pr"><span class="k">這一格</span><button data-op="tins">後面加一格</button><button data-op="tbarv" data-v="|:">前面加反覆 |:</button><button data-op="tbarv" data-v=":|">後面加反覆 :|</button><button data-op="tbarv" data-v="||">後面加雙線 ||</button><button data-op="tdel" class="q">刪除這一格</button></div>
      ${lineOps}</div>`}
   if(L.sec!=null)return`<div class="pnl"><div class="pr"><span class="k">段落</span>${SECS.map(x=>`<button data-op="secname" data-v="${x}" class="${L.sec===x?'on':''}">${x}</button>`).join('')}</div>${lineOps}</div>`;
@@ -741,6 +741,7 @@ const op=(o,v)=>{readMeta();const L=draft.lines[sel.l];let kf=false;
    case'ttie':{commitTi();const cc=L.tab[sel.c];cc.tie=!cc.tie;if(cc.tie&&cc.f.every(x=>!x)){let k=sel.c-1;while(k>=0&&L.tab[k].bar)k--;if(k>=0)cc.f=L.tab[k].f.map(x=>x.replace(/[()]/g,''))}kf=true;break}
    case'tdot':commitTi();L.tab[sel.c].dot=!L.tab[sel.c].dot;kf=true;break;
    case'tfx':{commitTi();const cc=L.tab[sel.c],s=sel.s||0;cc.f[s]=(v==='u'||v==='d')?togPre(cc.f[s],v):togSuf(cc.f[s],v);kf=true;break}
+   case'tpick':commitTi();L.pick=!L.pick;kf=true;break;
    case'tvolta':{commitTi();const cc=L.tab[sel.c];cc.v=cc.v===v?'':v;kf=true;break}
    case'tmcopy':{commitTi();const m=curMeasure(L);if(m){tabClip=m.cols.map(([c])=>JSON.parse(JSON.stringify(c)));toast('已複製這個小節')}kf=true;break}
    case'tmpaste':case'tmover':{commitTi();if(!tabClip){toast('先按「複製這個小節」');break}const m=curMeasure(L);if(!m)break;const a=m.cols[0][1],b=m.cols[m.cols.length-1][1],cp=tabClip.map(c=>JSON.parse(JSON.stringify(c)));
