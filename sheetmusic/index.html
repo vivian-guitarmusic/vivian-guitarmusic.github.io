@@ -517,11 +517,11 @@ const secVolta=lines=>{const sec={},strip={},hide={};const gap=L=>L&&L.cells&&!L
     sec[j]=v.replace(/\D/g,'');for(let k=li;k<j;k++)hide[k]=1});
   lines.forEach((L,li)=>{if(L.sec==null||sec[li])return;let j=li+1;while(j<lines.length&&lines[j].cells&&!lines[j].cells.length)j++;const N=lines[j];if(!N||!N.cells)return;
   const c=N.cells.find(x=>!x.bar&&!x.mark&&x.tnote==null);const v=c&&c.att&&c.att.find(t=>kind(t)==='volta');if(v){sec[li]=v.replace(/\D/g,'');strip[j]=1}});return{sec,strip,hide}};
-const render=(lines,shift,fl,ed)=>{let h='',kp=-1;const PL=lines.some(L=>L.cells&&L.cells[0]&&L.cells[0].mark)?' pl':'',SV=ed?{sec:{},strip:{},hide:{}}:secVolta(lines);
+const render=(lines,shift,fl,ed)=>{let h='',kp=-1,kpN=0;const PL=lines.some(L=>L.cells&&L.cells[0]&&L.cells[0].mark)?' pl':'',SV=ed?{sec:{},strip:{},hide:{}}:secVolta(lines);
   const closeKp=()=>{if(kp>=0){h+='</div>';kp=-1}};
   lines.forEach((L,li)=>{if(!ed&&SV.hide[li])return;const S=(c)=>ed&&sel&&sel.l===li&&sel.c===c?' sel':'';
-    if(L.tab){if(kp>=0)h=h.slice(0,kp)+'<div class="kp spanall">'+h.slice(kp+16);h+=`<div class="spanall">${tabSvg(L,li,ed)}</div>`;closeKp();return}
-    if(L.sec!=null){closeKp();kp=h.length;h+='<div class="kp">';const sv=SV.sec[li];h+=`<div class="sect${PL}${sv?' sv':''}">${sv?`<span class="svt"><b>${sv}.</b>`:''}<span class="tag${S(-1)}" data-l="${li}" data-c="-1">${esc(L.sec)}</span>${sv?'</span>':''}</div>`;return}
+    if(L.tab){if(kp>=0&&kpN===0)h=h.slice(0,kp)+'<div class="kp spanall">'+h.slice(kp+16);else closeKp();h+=`<div class="spanall">${tabSvg(L,li,ed)}</div>`;closeKp();return}
+    if(L.sec!=null){closeKp();kp=h.length;kpN=0;h+='<div class="kp">';const sv=SV.sec[li];h+=`<div class="sect${PL}${sv?' sv':''}">${sv?`<span class="svt"><b>${sv}.</b>`:''}<span class="tag${S(-1)}" data-l="${li}" data-c="-1">${esc(L.sec)}</span>${sv?'</span>':''}</div>`;return}
     if(!L.cells.length){h+=`<div class="gap${PL}${S(-1)}" data-l="${li}" data-c="-1"></div>`;return}
     const hasA=L.cells.some(c=>c.att&&c.att.length),hasL=L.cells.some(c=>c.ch),hasV=!SV.strip[li]&&L.cells.some(c=>c.att&&c.att.some(t=>kind(t)==='volta')),hasR=furi&&L.rb.length;
     let x='';L.cells.forEach((c,i)=>{
@@ -531,7 +531,7 @@ const render=(lines,shift,fl,ed)=>{let h='',kp=-1;const PL=lines.some(L=>L.cells
       else if(c.bar){const nb=c.note?`<b class="nt">${esc(c.note)}</b>`:'';x+=`<span class="c b${c.note?' bn':''}${S(i)}" data-l="${li}" data-c="${i}"><i class="bar ${BARS.get(c.bar)||''}"></i><span class="a"><span class="ai">${hasL?'':nb}</span></span><span class="l">${hasL?(nb||'\u00a0'):''}</span></span>`}
       else x+=`<span class="c${c.ch?'':' e'}${S(i)}" data-l="${li}" data-c="${i}"><span class="a">${attHtml(SV.strip[li]?c.att.filter(t=>kind(t)!=='volta'):c.att,shift,fl)}</span><span class="l">${c.ch===' '||!c.ch?'\u00a0':esc(c.ch)}</span></span>`;
       if(hasR)for(const r of L.rb)if(r.e===i+1)x+='</span>'});
-    h+=`<div class="ln${PL}${hasR?' r':''}${hasV?' v':''}${hasL?'':' nol'}${hasA?'':' noa'}">${x}</div>`;closeKp()});
+    h+=`<div class="ln${PL}${hasR?' r':''}${hasV?' v':''}${hasL?'':' nol'}${hasA?'':' noa'}">${x}</div>`;if(kp>=0)kpN++});
   closeKp();return h};
 /* 和弦太長時自動把後面的字往後推，小房的線畫到下一條小節線 */
 const fit=root=>{if(!root)return;root.querySelectorAll('.tg').forEach(tg=>{let top=null;tg.querySelectorAll('svg.tm').forEach((s,i)=>{const t=s.getBoundingClientRect().top;s.classList.toggle('row1',i===0||top==null||Math.abs(t-top)>4);top=t})});const fsz=parseFloat(getComputedStyle(root).fontSize)||18,gap=fsz*.3;
