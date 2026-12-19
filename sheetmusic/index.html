@@ -254,6 +254,8 @@ body.front main{padding:0}
 .tm .hpl.it{font-style:italic;font-weight:600}
 .tm .sld{stroke:currentColor;stroke-width:1;fill:none}
 .tm .vol{stroke:currentColor;stroke-width:.9;fill:none}
+.tm .ahs{font-size:.72em;font-weight:600}
+.tm .thd{stroke:currentColor;stroke-width:.8;fill:none;stroke-dasharray:2.2 1.8}
 .tm .vtx{font:600 7px/1 -apple-system,"Helvetica Neue",Arial,sans-serif;fill:currentColor}
 .tm .st,.tm .rs4{stroke:currentColor;stroke-width:1.1;fill:none}
 .tm circle,.tm rect{fill:currentColor}
@@ -350,19 +352,23 @@ const tabMeasures=L=>{const m0=String(curTime).match(/(\d+)\s*\/\s*(\d+)/)||[0,4
     m.cols.push([c,ci,acc]);acc+=qlen(c);if(acc>=ML-1e-6&&!(L.pick&&!ms.length)){ms.push(m);m={cols:[],start:null,end:'|'};acc=0}});
   if(m.cols.length||m.start)ms.push(m);if(ms.length)ms[ms.length-1].final=true;
   return{ms,group:(+m0[2]===8&&+m0[1]%3===0)?1.5:1,sig:[m0[1],m0[2]]}};
-const ringR=c=>Math.max(5.4,Math.max(...c.f.map(f=>f.length),1)*3.1+2.4);
+const ringR=c=>Math.max(5.4,Math.max(...c.f.map(flen),1)*3.1+2.4);
 const DW={1:34,2:26,4:19,8:15,16:12};
 /* 技巧記號存在格數裡：前面 u＝從下滑入（／）、d＝從上滑入（＼）；後面 h＝槌音／勾音、s＝連音滑音。畫的時候數字只顯示數字 */
-const NRX=/^([ud]?)(\d+)([hps]?)$/;
-const hp=(L,ci,s)=>{const f=L.tab[ci].f[s]||"",m=NRX.exec(f);return m?m[2]:f};
-const nextFret=(L,ci,s)=>{for(let j=ci+1;j<L.tab.length;j++){const n=L.tab[j];if(n.bar)continue;const g=/^\(?[ud]?(\d+)/.exec(n.f[s]||"");if(g)return +g[1]}return null};
-const hpL=(L,ci,s)=>{const m=NRX.exec(L.tab[ci].f[s]||"");if(!m||!m[3])return"";if(m[3]==='s')return"sl.";const n=nextFret(L,ci,s);return n!=null&&n<+m[2]?"P":"H"};
-const togSuf=(f,ch)=>{const m=NRX.exec(f||"");if(!m)return f;const cur=m[3]==='p'?'h':m[3];return m[1]+m[2]+(cur===ch?'':ch)};
-const togPre=(f,ch)=>{const m=NRX.exec(f||"");if(!m)return f;return(m[1]===ch?'':ch)+m[2]+m[3]};
+const NRX=/^([ud]?)([na]?)(\d+)([hps]?)$/;
+/* 泛音：n＝自然泛音（顯示 <12>，只在 5、7、12 格），a＝人工泛音（顯示 3<15>，上面標 TH） */
+const hp=(L,ci,s)=>{const f=L.tab[ci].f[s]||"",m=NRX.exec(f);return m?m[3]:f};
+const frTxt=(L,ci,s)=>{const f=L.tab[ci].f[s]||"",m=NRX.exec(f);if(!m)return esc(f);if(m[2]==='n')return'&lt;'+m[3]+'&gt;';if(m[2]==='a')return m[3]+'<tspan class="ahs">&lt;'+(+m[3]+12)+'&gt;</tspan>';return m[3]};
+const flen=f=>{const m=NRX.exec(f||"");if(!m)return(f||"").length;let n=m[3].length;if(m[2]==='n')n+=1.4;if(m[2]==='a')n+=String(+m[3]+12).length*.72+1;return n};
+const nextFret=(L,ci,s)=>{for(let j=ci+1;j<L.tab.length;j++){const n=L.tab[j];if(n.bar)continue;const g=/^\(?[ud]?[na]?(\d+)/.exec(n.f[s]||"");if(g)return +g[1]}return null};
+const hpL=(L,ci,s)=>{const m=NRX.exec(L.tab[ci].f[s]||"");if(!m||!m[4])return"";if(m[4]==='s')return"sl.";const n=nextFret(L,ci,s);return n!=null&&n<+m[3]?"P":"H"};
+const togSuf=(f,ch)=>{const m=NRX.exec(f||"");if(!m)return f;const cur=m[4]==='p'?'h':m[4];return m[1]+m[2]+m[3]+(cur===ch?'':ch)};
+const togPre=(f,ch)=>{const m=NRX.exec(f||"");if(!m)return f;return(m[1]===ch?'':ch)+m[2]+m[3]+m[4]};
+const togHarm=(f,ch)=>{const m=NRX.exec(f||"");if(!m)return f;return m[1]+(m[2]===ch?'':ch)+m[3]+m[4]};
 let tabClip=null;
 const curMeasure=L=>{const{ms}=tabMeasures(L);return ms.find(m=>m.cols.some(([c,ci])=>ci===sel.c))};
 const tabSvg=(L,li,ed)=>{const{ms,group,sig}=tabMeasures(L);const K=(ed?1.3:.8)/10;
-  const hasV=L.tab.some(c=>!c.bar&&c.v),y0=8+(L.tab.some(c=>!c.bar&&/[hps]$/.test(c.f[0]||''))?12:0)+(hasV?13:0),Y=s=>y0+s*10,SB=y0+50+20,H=y0+50+26;
+  const hasV=L.tab.some(c=>!c.bar&&c.v),hasTH=L.tab.some(c=>!c.bar&&c.f.some(f=>/^[ud]?a\d/.test(f||''))),y0=8+(L.tab.some(c=>!c.bar&&/[hps]$/.test(c.f[0]||''))?12:0)+(hasV?13:0)+(hasTH?11:0),Y=s=>y0+s*10,SB=y0+50+20,H=y0+50+26;
   const isSel=(ci,s)=>ed&&sel&&sel.l===li&&sel.c===ci&&(s==null||sel.s===s);
   const VO=ms.map(()=>({on:false,st:null,rt:false}));ms.forEach((m,mi)=>{const sc=m.cols.find(([c])=>c.v);if(!sc)return;let j=mi;for(let k=mi;k<ms.length;k++){if(k>mi&&ms[k].cols.some(([c])=>c.v))break;if(ms[k].end===':|'){j=k;break}}const close=ms[j].end===':|';for(let k=mi;k<=j;k++)VO[k].on=true;VO[mi].st={ci:sc[1],n:sc[0].v};VO[j].rt=close});
   return`<div class="tg${ed?' tge':''}">${ms.map((m,mi)=>{let x=0,g='',hl='',hit='';const first=mi===0;
@@ -371,12 +377,12 @@ const tabSvg=(L,li,ed)=>{const{ms,group,sig}=tabMeasures(L);const K=(ed?1.3:.8)/
     if(m.start==='|:'){g+=`<path class="bk" d="M${x+1.5} ${Y(0)}V${Y(5)}"/><path class="bl" d="M${x+5} ${Y(0)}V${Y(5)}"/><circle cx="${x+8.5}" cy="${Y(2)-5}" r="1.4"/><circle cx="${x+8.5}" cy="${Y(3)+5}" r="1.4"/>`;
       if(ed)hit+=`<rect class="hit${isSel(m.startIdx)?' on':''}" x="${x}" y="${Y(0)}" width="11" height="50" data-l="${li}" data-c="${m.startIdx}" data-s="-1"/>`;x+=11}
     x+=5;const ev=[];
-    m.cols.forEach(([c,ci,pos])=>{const tl=Math.max(...c.f.map(f=>f.length),1)+(c.tie?1.6:0);let w=Math.max(DW[c.d||8]*(c.dot?1.25:1),tl*6.4+7);if((c.d||8)<=2&&c.f.some(f=>f))w=Math.max(w,2*ringR(c)+(c.tie?14:4));const cx=x+w/2;ev.push({c,ci,pos,cx,w});x+=w});
+    m.cols.forEach(([c,ci,pos])=>{const tl=Math.max(...c.f.map(flen),1)+(c.tie?1.6:0);let w=Math.max(DW[c.d||8]*(c.dot?1.25:1),tl*6.4+7);if((c.d||8)<=2&&c.f.some(f=>f))w=Math.max(w,2*ringR(c)+(c.tie?14:4));const cx=x+w/2;ev.push({c,ci,pos,cx,w});x+=w});
     x+=3;const W0=x;
     ev.forEach(({c,ci,cx,w})=>{const rest=c.f.every(f=>!f);const d=c.d||8;
       if(d<=2){const ss=c.f.map((f,s)=>f?s:-1).filter(s=>s>=0);if(ss.length){const R=ringR(c),a0=Math.min(...ss),a1=Math.max(...ss);g+=a0===a1?`<ellipse class="ring" cx="${cx}" cy="${Y(a0)}" rx="${R}" ry="5.4"/>`:`<rect class="ring" x="${cx-R}" y="${Y(a0)-5.4}" width="${2*R}" height="${Y(a1)-Y(a0)+10.8}" rx="${Math.min(R,5.4)}"/>`}}
       for(let s=0;s<6;s++){if(isSel(ci,s))hl+=`<rect class="cur" x="${cx-w/2+1}" y="${Y(s)-5.5}" width="${w-2}" height="11" rx="2"/>`;
-        if(c.f[s]){if(d<=2){g+=`<text class="fr" x="${cx}" y="${Y(s)+3.5}">${esc(hp(L,ci,s))}</text>`;if(c.tie){const R=ringR(c);g+=`<text class="fr par" x="${cx-R-2.8}" y="${Y(s)+3.5}">(</text><text class="fr par" x="${cx+R+2.8}" y="${Y(s)+3.5}">)</text>`}}else g+=`<text class="fr" x="${cx}" y="${Y(s)+3.5}">${esc(c.tie?'('+hp(L,ci,s)+')':hp(L,ci,s))}</text>`}
+        if(c.f[s]){if(d<=2){g+=`<text class="fr" x="${cx}" y="${Y(s)+3.5}">${frTxt(L,ci,s)}</text>`;if(c.tie){const R=ringR(c);g+=`<text class="fr par" x="${cx-R-2.8}" y="${Y(s)+3.5}">(</text><text class="fr par" x="${cx+R+2.8}" y="${Y(s)+3.5}">)</text>`}}else g+=`<text class="fr" x="${cx}" y="${Y(s)+3.5}">${c.tie?'('+frTxt(L,ci,s)+')':frTxt(L,ci,s)}</text>`}
         if(ed)hit+=`<rect class="hit" x="${cx-w/2}" y="${Y(s)-5}" width="${w}" height="10" data-l="${li}" data-c="${ci}" data-s="${s}"/>`}
       if(rest){if(d===1)g+=`<rect x="${cx-5}" y="${Y(1)}" width="10" height="4"/>`;else if(d===2)g+=`<rect x="${cx-5}" y="${Y(2)-4}" width="10" height="4"/>`;
         else if(d===4)g+=`<path class="rs4" d="M${cx-2} ${Y(1)+2}l4 5l-3.5 4l4 5.5q-5-2-3 3"/>`;
@@ -384,13 +390,16 @@ const tabSvg=(L,li,ed)=>{const{ms,group,sig}=tabMeasures(L);const K=(ed?1.3:.8)/
         if(c.dot)g+=`<circle cx="${cx+7}" cy="${Y(2)+5}" r="1.3"/>`;return}
       if(d>=2){let lo=0;c.f.forEach((f,s)=>{if(f)lo=s});g+=`<path class="st" d="M${cx} ${Y(lo)+(d===2?5.4:6)}V${SB}"/>`}
       if(c.dot)g+=`<circle cx="${cx+4}" cy="${SB-2}" r="1.3"/>`});
-    ev.forEach((e,k)=>{if(!e.c.tie)return;const pv=k>0?ev[k-1]:null;const x1=pv?pv.cx+((pv.c.d||8)<=2?ringR(pv.c)+1:3.5):-7,x2=(e.c.d||8)<=2?e.cx-ringR(e.c)-6:e.cx-(Math.max(...e.c.f.map(f=>f.length))+2)*2.6;
+    ev.forEach((e,k)=>{if(!e.c.tie)return;const pv=k>0?ev[k-1]:null;const x1=pv?pv.cx+((pv.c.d||8)<=2?ringR(pv.c)+1:3.5):-7,x2=(e.c.d||8)<=2?e.cx-ringR(e.c)-6:e.cx-(Math.max(...e.c.f.map(flen))+2)*2.6;
       e.c.f.forEach((f,s)=>{if(!f)return;const y=Y(s)-3.2,mx=(x1+x2)/2;g+=`<path class="tie" d="M${x1} ${y-1}Q${mx} ${y-7.5} ${x2} ${y-1}"/>`})});
-    ev.forEach((e,k)=>e.c.f.forEach((f,s)=>{const m=NRX.exec(f||'');if(!m)return;const hw=m[2].length*2.9+1.5;
+    ev.forEach((e,k)=>e.c.f.forEach((f,s)=>{const m=NRX.exec(f||'');if(!m)return;const hw=flen(f)*2.9+1.5;
       if(m[1])g+=`<path class="sld" d="M${e.cx-hw-7} ${Y(s)+(m[1]==='u'?3:-3)}L${e.cx-hw-1.5} ${Y(s)+(m[1]==='u'?-3:3)}"/>`;
-      if(!m[3])return;let x2=W0-2,nx=null;for(let q=k+1;q<ev.length;q++){const g2=/^\(?[ud]?(\d+)/.exec(ev[q].c.f[s]||'');if(g2){nx=ev[q];x2=ev[q].cx-3.5;break}}const x1=e.cx+3.5,y=Y(s)-5.5,mx=(x1+x2)/2;
-      g+=`<path class="tie" d="M${x1} ${y}Q${mx} ${y-8} ${x2} ${y}"/><text class="hpl${m[3]==='s'?' it':''}">${''}</text>`.replace('<text class="hpl','<text x="'+mx+'" y="'+(y-5.5)+'" class="hpl').replace('></text>','>'+hpL(L,e.ci,s)+'</text>');
-      if(m[3]==='s'){const up=nextFret(L,e.ci,s);const rise=up==null||up>+m[2];const a=e.cx+hw+1,b=(nx?nx.cx-((nx.c.f[s]||'').replace(/\D/g,'').length*2.9+1.5)-1:x2);g+=`<path class="sld" d="M${a} ${Y(s)+(rise?2.5:-2.5)}L${b} ${Y(s)+(rise?-2.5:2.5)}"/>`}}));
+      if(!m[4])return;let x2=W0-2,nx=null;for(let q=k+1;q<ev.length;q++){if(/^\(?[ud]?[na]?\d/.test(ev[q].c.f[s]||'')){nx=ev[q];x2=ev[q].cx-3.5;break}}const x1=e.cx+3.5,y=Y(s)-5.5,mx=(x1+x2)/2;
+      g+=`<path class="tie" d="M${x1} ${y}Q${mx} ${y-8} ${x2} ${y}"/><text x="${mx}" y="${y-5.5}" class="hpl${m[4]==='s'?' it':''}">${hpL(L,e.ci,s)}</text>`;
+      if(m[4]==='s'){const up=nextFret(L,e.ci,s);const rise=up==null||up>+m[3];const a=e.cx+hw+1,b=(nx?nx.cx-(flen(nx.c.f[s])*2.9+1.5)-1:x2);g+=`<path class="sld" d="M${a} ${Y(s)+(rise?2.5:-2.5)}L${b} ${Y(s)+(rise?-2.5:2.5)}"/>`}}));
+    if(hasTH){const yh=8+(hasV?13:0)+8;let r0=null;const isA=e=>e.c.f.some(f=>/^[ud]?a\d/.test(f||''));
+      const iA=c=>c&&c.f.some(f=>/^[ud]?a\d/.test(f||'')),pm=ms[mi-1],nm=ms[mi+1],cP=pm&&pm.cols.length&&iA(pm.cols[pm.cols.length-1][0])&&ev[0]&&isA(ev[0]),cN=nm&&nm.cols.length&&iA(nm.cols[0][0])&&ev.length&&isA(ev[ev.length-1]);
+      ev.concat([null]).forEach((e,k)=>{if(e&&isA(e)){if(r0==null)r0=k;return}if(r0!=null){const A=ev[r0],B=ev[k-1],head=!(r0===0&&cP),tail=!(k===ev.length&&cN),xs=head?A.cx-5:0,xe=tail?Math.max(B.cx+6,xs+24):W0+2;g+=(head?`<text class="vtx" x="${xs}" y="${yh}">TH</text>`:'')+`<path class="thd" d="M${head?xs+12:0} ${yh-2.5}H${xe}"/>`+(tail?`<path class="vol" d="M${xe} ${yh-5}V${yh}"/>`:'');r0=null}})}
     /* 符尾與連桿 */
     const bm=ev.map(e=>({...e,b:e.c.f.some(f=>f)&&(e.c.d||8)>=8}));let i=0;
     while(i<bm.length){if(!bm[i].b){i++;continue}const k=Math.floor(bm[i].pos/group+1e-6);let j=i;while(j+1<bm.length&&bm[j+1].b&&Math.floor(bm[j+1].pos/group+1e-6)===k)j++;
@@ -640,7 +649,7 @@ const panel=()=>{if(!sel)return`<div class="pnl"><div class="pinfo">點譜上任
     return`<div class="pnl"><div class="pr"><span class="k">第${s+1}弦</span><input id="ti" value="${esc(c.f[s])}" placeholder="格數" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-label="格數"><button data-op="tok" class="on">下一格 →</button><button data-op="tprev">←</button><button data-op="tup">↑</button><button data-op="tdown">↓</button><button data-op="tclr">清除</button></div>
      <div class="pr"><span class="k">時值</span>${[[1,'全音符'],[2,'二分'],[4,'四分'],[8,'八分'],[16,'十六分']].map(([n,t])=>`<button data-op="tdur" data-v="${n}" class="${d===n?'on':''}">${t}</button>`).join('')}<button data-op="tdot" class="${c.dot?'on':''}">附點</button><button data-op="ttie" class="${c.tie?'on':''}">連結線</button><button data-op="trest">設為休止符</button></div>
      <div class="pinfo">新的一格會沿用前一格的時值。按「連結線」會和前一個音連起來，空的格子會自動帶入前一個音。拍數滿了會自動畫小節線、一行放不下會自動換行。電腦鍵盤（跟 Guitar Pro 一樣）：直接按數字寫上去（連按兩個數字＝兩位數，例 1 2 → 12），回到舊的音再按數字會蓋掉；方向鍵 ← → 換格、↑ ↓ 換弦；Delete 刪掉這個音；+ 時值短一級、- 長一級；. 附點；L 連結線；H 槌音／勾音、S 滑音（都是在前一個音上按，再按一次取消）；⌘／Ctrl＋C 複製這個小節、⌘／Ctrl＋V 貼在這個小節後面；X 悶音。</div>
-     <div class="pr"><span class="k">技巧</span><button data-op="tfx" data-v="h" class="${/[hp]$/.test(c.f[s]||'')?'on':''}">H/P 槌勾音</button><button data-op="tfx" data-v="s" class="${/s$/.test(c.f[s]||'')?'on':''}">S 滑音</button><button data-op="tfx" data-v="u" class="${/^u/.test(c.f[s]||'')?'on':''}">／滑入（從下）</button><button data-op="tfx" data-v="d" class="${/^d/.test(c.f[s]||'')?'on':''}">＼滑入（從上）</button>${['b','~','x','( )'].map(x=>`<button data-op="tsym" data-v="${x}">${x}</button>`).join('')}</div>
+     <div class="pr"><span class="k">技巧</span><button data-op="tfx" data-v="h" class="${/[hp]$/.test(c.f[s]||'')?'on':''}">H/P 槌勾音</button><button data-op="tfx" data-v="s" class="${/s$/.test(c.f[s]||'')?'on':''}">S 滑音</button><button data-op="tfx" data-v="u" class="${/^u/.test(c.f[s]||'')?'on':''}">／滑入（從下）</button><button data-op="tfx" data-v="d" class="${/^d/.test(c.f[s]||'')?'on':''}">＼滑入（從上）</button><button data-op="tfx" data-v="n" class="${/^[ud]?n/.test(c.f[s]||'')?'on':''}">◇ 自然泛音</button><button data-op="tfx" data-v="a" class="${/^[ud]?a/.test(c.f[s]||'')?'on':''}">◆ 人工泛音</button>${['b','~','x','( )'].map(x=>`<button data-op="tsym" data-v="${x}">${x}</button>`).join('')}</div>
      <div class="pr"><span class="k">房號</span>${['1','2','3'].map(n=>`<button data-op="tvolta" data-v="${n}" class="${c.v===n?'on':''}">${n}.房</button>`).join('')}<span class="pinfo" style="margin:0">放在那一房的第一個音；有 :| 會框到 :| 為止，沒有就框一個小節</span></div>
      <div class="pr"><span class="k">小節</span><button data-op="tpick" class="${L.pick?'on':''}">弱起拍</button><button data-op="tbarafter">這裡換小節 |</button><button data-op="tmcopy">複製這個小節</button><button data-op="tmpaste" class="${tabClip?'':'q'}">貼在這個小節後面</button><button data-op="tmover" class="${tabClip?'':'q'}">貼上蓋掉這個小節</button>${tabClip?`<span class="pinfo" style="margin:0">已複製 ${tabClip.length} 格</span>`:''}</div>
      <div class="pr"><span class="k">這一格</span><button data-op="tins">後面加一格</button><button data-op="tbarv" data-v="|:">前面加反覆 |:</button><button data-op="tbarv" data-v=":|">後面加反覆 :|</button><button data-op="tbarv" data-v="||">後面加雙線 ||</button><button data-op="tdel" class="q">刪除這一格</button></div>
@@ -740,7 +749,7 @@ const op=(o,v)=>{readMeta();const L=draft.lines[sel.l];let kf=false;
    case'tdur':commitTi();L.tab[sel.c].d=+v;kf=true;break;
    case'ttie':{commitTi();const cc=L.tab[sel.c];cc.tie=!cc.tie;if(cc.tie&&cc.f.every(x=>!x)){let k=sel.c-1;while(k>=0&&L.tab[k].bar)k--;if(k>=0)cc.f=L.tab[k].f.map(x=>x.replace(/[()]/g,''))}kf=true;break}
    case'tdot':commitTi();L.tab[sel.c].dot=!L.tab[sel.c].dot;kf=true;break;
-   case'tfx':{commitTi();const cc=L.tab[sel.c],s=sel.s||0;cc.f[s]=(v==='u'||v==='d')?togPre(cc.f[s],v):togSuf(cc.f[s],v);kf=true;break}
+   case'tfx':{commitTi();const cc=L.tab[sel.c],s=sel.s||0;if(v==='n'){const mm=NRX.exec(cc.f[s]||'');if(mm&&mm[2]!=='n'&&!['5','7','12'].includes(mm[3])){toast('自然泛音只有 5、7、12 格，這格請用人工泛音');break}}cc.f[s]=(v==='u'||v==='d')?togPre(cc.f[s],v):(v==='n'||v==='a')?togHarm(cc.f[s],v):togSuf(cc.f[s],v);kf=true;break}
    case'tpick':commitTi();L.pick=!L.pick;kf=true;break;
    case'tvolta':{commitTi();const cc=L.tab[sel.c];cc.v=cc.v===v?'':v;kf=true;break}
    case'tmcopy':{commitTi();const m=curMeasure(L);if(m){tabClip=m.cols.map(([c])=>JSON.parse(JSON.stringify(c)));toast('已複製這個小節')}kf=true;break}
