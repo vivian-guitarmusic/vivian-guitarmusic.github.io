@@ -54,7 +54,7 @@ main{padding:18px clamp(16px,3vw,40px) 0}
 <div class="app">
 <aside>
   <div class="brand logo">Vivian’s <b>Sheetmusic</b></div>
-  <div class="syncbox"></div><p class="note">長按歌名可以刪除。按歌名開始編輯，改到別首或回演出模式時會自動儲存。</p><button class="btn" data-act="toplay" style="width:100%;margin-bottom:12px">▶ 回演出模式</button>
+  <div class="syncbox"></div><p class="note">長按歌名可以刪除。按歌名開始編輯，改到別首或回演出模式時會自動儲存。新增的譜會先放在草稿區，完成後再放進演出模式。</p><button class="btn" data-act="toplay" style="width:100%;margin-bottom:12px">▶ 回演出模式</button>
   <input id="q" type="search" placeholder="搜尋歌名或歌手" aria-label="搜尋歌曲">
   <ul id="list"></ul>
   <button class="add" data-act="new">＋ 新增譜</button>
@@ -204,6 +204,11 @@ body.front main{padding:0}
 .card.fold{background:var(--hi);border-color:transparent;position:relative;padding-top:24px}
 .card.fold::before{content:"";position:absolute;left:18px;top:10px;width:34px;height:8px;border-radius:4px 4px 0 0;background:var(--ch);opacity:.55}
 .card.fold .a{color:var(--ch);font-weight:700}
+#list .wg button{display:flex;justify-content:space-between;align-items:center;background:var(--hi);color:var(--ch);font-weight:800;font-size:14px;margin-bottom:4px}
+.wt{color:var(--ch)}
+.wb{font-style:normal;font-size:13px;font-weight:700;color:var(--ch);background:var(--hi);border-radius:6px;padding:2px 8px;margin-right:8px;white-space:nowrap}
+.wbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 14px;margin-bottom:12px;background:var(--panel);font-size:14px}
+.wbar.on{background:var(--hi);border-color:transparent}
 #list .gh{font-size:12px;font-weight:800;color:var(--ch);padding:12px 12px 2px;letter-spacing:.03em}
 .tab{display:flex;flex-wrap:wrap;row-gap:.5em;margin:.3em 0 .5em;font:500 .78em/1.2 ui-monospace,Menlo,"SF Mono",monospace;color:var(--ink);break-inside:avoid}
 .tab pre{margin:0;font:inherit;white-space:pre}
@@ -479,12 +484,15 @@ const api=async(path,opt={})=>{const t=tok();if(!t)throw new Error('auth');
   const r=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+CFG.sheetId+path,{...opt,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'}});
   if(!r.ok){let m='';try{const j=await r.json();m=(j.error&&j.error.message)||''}catch(_){}if(r.status===401){LS.set('tok',null);throw new Error('auth')}if(r.status===403&&/scope|insufficient/i.test(m)){LS.set('tok',null);throw new Error('scope')}throw new Error('HTTP '+r.status+(m?'：'+m:''))}return r.json()};
 const R=a=>encodeURIComponent(`'${CFG.tab}'!${a}`);
-const pull=async()=>{const j=await api('/values/'+R('A2:G'));
-  songs=(j.values||[]).filter(r=>r[0]).map(r=>({id:String(r[0]),title:r[1]||'',artist:r[2]||'',key:r[3]||'C',capo:parseInt(r[4])||0,time:r[5]||'4/4',body:r[6]||''}));
+/* 草稿區：H 欄寫「草稿｜歌曲id」，有寫的歌只在編輯畫面看得到 */
+const WIP='草稿｜',live=()=>songs.filter(s=>!s.wip);
+const pull=async()=>{const j=await api('/values/'+R('A2:H'));
+  const wip=new Set((j.values||[]).map(r=>String(r[7]||'')).filter(x=>x.startsWith(WIP)).map(x=>x.slice(WIP.length)));
+  songs=(j.values||[]).filter(r=>r[0]).map(r=>({id:String(r[0]),title:r[1]||'',artist:r[2]||'',key:r[3]||'C',capo:parseInt(r[4])||0,time:r[5]||'4/4',body:r[6]||'',...(wip.has(String(r[0]))?{wip:1}:{})}));
   lastSongs=JSON.stringify(songs);LS.set('songs',songs);if(!songs.some(s=>s.id===cur))cur=songs[0]?songs[0].id:null};
-const push=async()=>{const rows=[['id','歌名','歌手','彈奏調','Capo','拍號','譜內容'],...songs.map(s=>[s.id,s.title,s.artist||'',s.key,s.capo||0,s.time||'4/4',s.body])];
+const push=async()=>{const rows=[['id','歌名','歌手','彈奏調','Capo','拍號','譜內容','草稿'],...songs.map(s=>[s.id,s.title,s.artist||'',s.key,s.capo||0,s.time||'4/4',s.body,s.wip?WIP+s.id:''])];
   await api('/values/'+R('A1')+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({values:rows})});
-  await api('/values/'+R('A'+(rows.length+1)+':G5000')+':clear',{method:'POST',body:'{}'})};
+  await api('/values/'+R('A'+(rows.length+1)+':H5000')+':clear',{method:'POST',body:'{}'})};
 const doSync=async()=>{if(CFG.clientId.startsWith('__')){sy.st='nocfg';showSync();return}
   if(!navigator.onLine){sy.st='offline';showSync();return}if(!tok()){sy.st='login';showSync();return}
   if(sy.st==='busy')return;sy.st='busy';showSync();
@@ -565,23 +573,24 @@ const exportText=(lines,shift,fl)=>lines.map(L=>{if(L.tab)return tabText(L);if(L
 
 /* ---------- 清單 ---------- */
 const listItem=s=>s.id===askDel?`<li class="cf"><span>刪除《${esc(s.title)}》？</span><button class="dl" data-act="ldel" data-id="${esc(s.id)}">刪除</button><button data-act="lcan">取消</button></li>`:
-  `<li><button data-act="pick" data-id="${esc(s.id)}" class="${s.id===cur?'on':''}"><span class="t">${esc(s.title)}</span><span class="a">${esc(s.artist||'')} · ${esc(s.key)}${s.capo?' Capo '+s.capo:''}</span></button></li>`;
-const renderList=()=>{const k=q.trim().toLowerCase();let h='';
+  `<li><button data-act="pick" data-id="${esc(s.id)}" class="${s.id===cur?'on':''}"><span class="t">${esc(s.title)}</span><span class="a">${esc(s.artist||'')} · ${esc(s.key)}${s.capo?' Capo '+s.capo:''}${s.wip?' · <b class="wt">草稿</b>':''}</span></button></li>`;
+let wipOpen=true;
+const renderList=()=>{const k=q.trim().toLowerCase();let h='';const W=songs.filter(s=>s.wip),songsL=live();
   if(k)h=songs.filter(s=>(s.title+s.artist).toLowerCase().includes(k)).map(listItem).join('');
-  else{const F=folders();h=F.map(a=>`<li class="gh">${esc(a)}</li>`+songs.filter(s=>(s.artist||'').trim()===a).map(listItem).join('')).join('');const rest=songs.filter(s=>!F.includes((s.artist||'').trim()));if(F.length&&rest.length)h+='<li class="gh">其他</li>';h+=rest.map(listItem).join('')}
+  else{const F=folders();if(W.length)h+=`<li class="wg"><button data-act="wipfold" aria-expanded="${wipOpen}"><span>${wipOpen?'▾':'▸'} 草稿區</span><span>${W.length} 首</span></button></li>`+(wipOpen?W.map(listItem).join(''):'')+'<li class="gh">演出模式看得到</li>';h+=F.map(a=>`<li class="gh">${esc(a)}</li>`+songsL.filter(s=>(s.artist||'').trim()===a).map(listItem).join('')).join('');const rest=songsL.filter(s=>!F.includes((s.artist||'').trim()));if(F.length&&rest.length)h+='<li class="gh">其他</li>';h+=rest.map(listItem).join('')}
   $('list').innerHTML=h||'<li class="note">找不到符合的歌</li>'};
 
 /* ---------- 看譜 ---------- */
 let scrolling=false,spd=25,raf,last,acc=0;
 /* ---------- 前台：歌曲清單 ---------- */
-const folders=()=>{const m={};songs.forEach(s=>{const a=(s.artist||'').trim();if(a)m[a]=(m[a]||0)+1});return Object.keys(m).filter(a=>m[a]>=3)};
+const folders=()=>{const m={};live().forEach(s=>{const a=(s.artist||'').trim();if(a)m[a]=(m[a]||0)+1});return Object.keys(m).filter(a=>m[a]>=3)};
 let openFolder=null;
-const navList=()=>openFolder?songs.filter(s=>(s.artist||'').trim()===openFolder):songs;
+const navList=()=>openFolder?live().filter(s=>(s.artist||'').trim()===openFolder):live();
 const songCard=s=>{const c=calc(s);return`<button class="card" data-act="play" data-id="${esc(s.id)}"><span class="t">${esc(s.title)}</span><span class="a">${esc(s.artist||'')}</span><span class="k">${c.soundN} 調${c.v.c?' · Capo '+c.v.c:''}</span></button>`};
 const homeList=()=>{const k=q.trim().toLowerCase();
-  if(k)return songs.filter(s=>(s.title+s.artist).toLowerCase().includes(k)).map(songCard).join('')||'<p class="note">找不到符合的歌</p>';
+  if(k)return live().filter(s=>(s.title+s.artist).toLowerCase().includes(k)).map(songCard).join('')||'<p class="note">找不到符合的歌</p>';
   if(openFolder)return navList().map(songCard).join('')||'<p class="note">這個資料夾沒有歌了</p>';
-  const F=folders();return F.map(a=>`<button class="card fold" data-act="folder" data-v="${esc(a)}"><span class="t">${esc(a)}</span><span class="a">${songs.filter(s=>(s.artist||'').trim()===a).length} 首</span></button>`).join('')+songs.filter(s=>!F.includes((s.artist||'').trim())).map(songCard).join('')||'<p class="note">還沒有歌。登入 Google 後會自動載入試算表裡的譜，或按「編輯譜本」新增。</p>'};
+  const F=folders();return F.map(a=>`<button class="card fold" data-act="folder" data-v="${esc(a)}"><span class="t">${esc(a)}</span><span class="a">${live().filter(s=>(s.artist||'').trim()===a).length} 首</span></button>`).join('')+live().filter(s=>!F.includes((s.artist||'').trim())).map(songCard).join('')||(songs.length?'<p class="note">歌都還在草稿區。按「編輯譜本」打開草稿，完成後按「完成，放進演出模式」。</p>':'')||'<p class="note">還沒有歌。登入 Google 後會自動載入試算表裡的譜，或按「編輯譜本」新增。</p>'};
 const renderHome=()=>{$('main').innerHTML=`<div class="home">${openFolder&&!q.trim()?`<button class="back" data-act="allsongs">‹ 全部歌曲</button>`:''}<div class="hh"><h1>${openFolder&&!q.trim()?esc(openFolder):'<span class="logo">Vivian’s <b>Sheetmusic</b></span>'}</h1><button class="btn" data-act="toedit">✎ 編輯譜本</button></div>
   <input id="q2" type="search" value="${esc(q)}" placeholder="搜尋歌名或歌手" aria-label="搜尋歌曲"><div class="hl" id="hl">${homeList()}</div>
   <div class="syncbox">${syncHtml()}</div></div>`};
@@ -589,13 +598,13 @@ const renderHome=()=>{$('main').innerHTML=`<div class="home">${openFolder&&!q.tr
 /* ---------- 前台：演出畫面 ---------- */
 let pnlMin=false,popOpen=false,fitMode=true,playF=19;
 const renderPlay=()=>{const s=songs.find(x=>x.id===cur);if(!s){mode='home';renderHome();return}
-  curTime=s.time;const c=calc(s),v=c.v,lines=parseBody(s.body),hasR=lines.some(L=>L.rb&&L.rb.length),NL=navList().some(x=>x.id===s.id)?navList():songs,i=NL.indexOf(s);
+  curTime=s.time;const c=calc(s),v=c.v,lines=parseBody(s.body),hasR=lines.some(L=>L.rb&&L.rb.length),NL=s.wip?[s]:navList().some(x=>x.id===s.id)?navList():live(),i=NL.indexOf(s);
   const easy=c.k.mi?[9,4,2]:[0,2,4,7,9];const sug=[];for(let p=0;p<=7;p++){if(easy.includes((c.sound-p+12)%12))sug.push(p)}
   $('main').innerHTML=`<div class="play">
-   <div class="ptop"><button class="pback" data-act="home" aria-label="返回歌曲清單">‹</button><button class="pmid" data-act="pop" aria-label="開啟設定"><span class="pt">${esc(s.title)}</span><span class="pk">${c.soundN} 調 · 彈 ${c.shapeN}${v.c?' · Capo '+v.c:''} · ${esc(s.time)}<b>⋯</b></span></button></div>
+   <div class="ptop"><button class="pback" data-act="home" aria-label="${s.wip?'回到編輯':'返回歌曲清單'}">‹</button><button class="pmid" data-act="pop" aria-label="開啟設定"><span class="pt">${s.wip?'<i class="wb">草稿預覽</i>':''}${esc(s.title)}</span><span class="pk">${c.soundN} 調 · 彈 ${c.shapeN}${v.c?' · Capo '+v.c:''} · ${esc(s.time)}<b>⋯</b></span></button></div>
    <div class="sheet pg" id="pg"><div class="pgi">${render(lines,c.shift,c.fl,false)}</div></div></div>
   ${popOpen?`<div class="pov" data-act="popclose"><div class="pbox" data-act="none">
-   <div class="prow"><button data-act="songprev"${i>0?'':' disabled'}>‹ 上一首</button><button data-act="home">${openFolder&&NL!==songs?esc(openFolder):'歌曲清單'}</button><button data-act="songnext"${i<NL.length-1?'':' disabled'}>下一首 ›</button></div>
+   <div class="prow"><button data-act="songprev"${i>0?'':' disabled'}>‹ 上一首</button><button data-act="home">${s.wip?'回到編輯':openFolder&&NL.every(x=>(x.artist||'').trim()===openFolder)?esc(openFolder):'歌曲清單'}</button><button data-act="songnext"${i<NL.length-1?'':' disabled'}>下一首 ›</button></div>
    <div class="ctl">
     <div class="grp"><span class="lab">轉調</span><button data-act="t-">−</button><span class="val">${c.soundN}</span><button data-act="t+">＋</button>${v.t?'<button data-act="t0" title="回原調">↺</button>':''}</div>
     <div class="grp"><span class="lab">Capo</span><button data-act="c-">−</button><span class="val">${v.c}</span><button data-act="c+">＋</button></div>
@@ -683,7 +692,8 @@ const panel=()=>{if(!sel)return`<div class="pnl"><div class="pinfo">點譜上任
 const renderEdit=(keepFocus)=>{const d=draft;curTime=d.time||'4/4';
   if(raw){$('main').innerHTML=`<button class="menu" data-act="menu">☰ 歌曲</button><div class="head"><h1>原始碼</h1></div><p class="help">進階用：{和弦} 放在字前面，{|} 小節線，{_} 只有和弦的空格，[Intro] 段落，漢字後《讀音》。</p><textarea id="raw" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="原始碼">${esc(serBody(d.lines))}</textarea><div class="acts"><button class="btn pri" data-act="rawdone">回到點選編輯</button></div>`;return}
   $('main').innerHTML=`<button class="menu" data-act="menu">☰ 歌曲</button>
-  <div class="head"><h1>${d.isNew?'新增譜':'編輯譜'}</h1><span class="sp"></span><button class="btn" data-act="toplay">▶ 演出模式</button></div>
+  <div class="head"><h1>${d.isNew?'新增譜':'編輯譜'}</h1>${d.wip?'<span class="wb">草稿</span>':''}<span class="sp"></span><button class="btn" data-act="toplay"${d.wip?' data-v="pv"':''}>${d.wip?'預覽演出畫面':'▶ 演出模式'}</button></div>
+  <div class="wbar${d.wip?' on':''}"><span>${d.wip?'這首在草稿區，演出模式看不到。':'這首在演出模式看得到。'}</span><button class="btn${d.wip?' pri':''}" data-act="wip">${d.wip?'✓ 完成，放進演出模式':'移到草稿區'}</button></div>
   <div class="ed">
    <div class="meta">
     <label class="wide">歌名<input id="f-title" value="${esc(d.title)}"></label>
@@ -707,10 +717,10 @@ const renderEdit=(keepFocus)=>{const d=draft;curTime=d.time||'4/4';
   if(keepFocus){const f=$('ci')||$('ti');if(f){f.focus({preventScroll:true});if(f.id==='ti')f.select()}}};
 
 const paint=(kf)=>{document.body.classList.toggle('front',mode!=='edit');renderList();mode==='edit'?renderEdit(kf):mode==='play'?renderPlay():renderHome();persist();showSync()};
-const openEditor=()=>{const s=songs.find(x=>x.id===cur);mode='edit';sel=null;raw=false;delArm=false;lineEdit=false;if(!s){draft={isNew:true,id:'s'+Date.now(),title:'',artist:'',key:'C',capo:0,time:'4/4',lines:[]};return}draft={...s,isNew:false,lines:parseBody(s.body)};delete draft.body};
+const openEditor=()=>{const s=songs.find(x=>x.id===cur);mode='edit';sel=null;raw=false;delArm=false;lineEdit=false;if(!s){draft={isNew:true,id:'s'+Date.now(),title:'',artist:'',key:'C',capo:0,time:'4/4',wip:1,lines:[]};return}draft={...s,isNew:false,lines:parseBody(s.body)};delete draft.body};
 const saveDraft=quiet=>{if(mode!=='edit'||!draft)return;commitCi();commitTi();readMeta();if(raw&&$('raw'))draft.lines=parseBody($('raw').value);if(draft.isNew&&!draft.title.trim()&&!draft.lines.length)return;
-  const d={id:draft.id,title:draft.title.trim()||'未命名',artist:draft.artist,key:draft.key,capo:draft.capo,time:draft.time,body:serBody(draft.lines)};const old=songs.find(x=>x.id===d.id);
-  if(old&&old.title===d.title&&old.artist===d.artist&&old.key===d.key&&old.capo===d.capo&&old.time===d.time&&old.body===d.body)return;
+  const d={id:draft.id,title:draft.title.trim()||'未命名',artist:draft.artist,key:draft.key,capo:draft.capo,time:draft.time,body:serBody(draft.lines),...(draft.wip?{wip:1}:{})};const old=songs.find(x=>x.id===d.id);
+  if(old&&old.title===d.title&&old.artist===d.artist&&old.key===d.key&&old.capo===d.capo&&old.time===d.time&&!old.wip===!d.wip&&old.body===d.body)return;
   const i=songs.findIndex(x=>x.id===d.id);if(i<0)songs.push(d);else{songs[i]=d;delete view[d.id]}if(quiet)toast(`已自動儲存《${d.title}》`)};
 const readMeta=()=>{if(!$('f-title'))return;draft.title=$('f-title').value;draft.artist=$('f-artist').value;draft.key=$('f-key').value;draft.capo=+$('f-capo').value;draft.time=$('f-time').value};
 const commitTi=()=>{const i=$('ti');if(i&&sel){const L=draft.lines[sel.l];const c=L&&L.tab&&L.tab[sel.c];if(c&&!c.bar)c.f[sel.s||0]=i.value.replace(/[,\s{}]/g,'')}};
@@ -800,14 +810,17 @@ document.addEventListener('click',async e=>{
   if(a==='play'){cur=b.dataset.id;mode='play';popOpen=false;paint();return}
   if(a==='folder'){openFolder=b.dataset.v;q='';paint();window.scrollTo(0,0);return}
   if(a==='allsongs'){openFolder=null;paint();return}
+  if(a==='home'&&mode==='play'&&s&&s.wip){popOpen=false;scrolling=false;openEditor();paint();return}
+  if(a==='wipfold'){wipOpen=!wipOpen;renderList();return}
+  if(a==='wip'){saveDraft(false);draft.wip=draft.wip?0:1;const t=songs.find(x=>x.id===draft.id);if(t){draft.isNew=false;draft.title=t.title;if(draft.wip)t.wip=1;else delete t.wip}toast(draft.wip?'已移到草稿區，演出模式看不到這首':'完成！演出模式看得到這首了');paint();return}
   if(a==='home'){mode='home';popOpen=false;scrolling=false;paint();return}
   if(a==='pop'){popOpen=!popOpen;paint();return}
   if(a==='popclose'){popOpen=false;paint();return}
-  if(a==='songprev'||a==='songnext'){const N=navList().some(x=>x.id===cur)?navList():songs;const i=N.findIndex(x=>x.id===cur)+(a==='songnext'?1:-1);if(N[i]){cur=N[i].id;popOpen=false;scrolling=false}paint();return}
+  if(a==='songprev'||a==='songnext'){const N=navList().some(x=>x.id===cur)?navList():live();const i=N.findIndex(x=>x.id===cur)+(a==='songnext'?1:-1);if(N[i]){cur=N[i].id;popOpen=false;scrolling=false}paint();return}
   if(a==='toedit'){if(!songs.find(x=>x.id===cur)&&songs[0])cur=songs[0].id;openEditor();paint();return}
-  if(a==='toplay'){saveDraft(true);if(songs.find(x=>x.id===cur)){mode='play';popOpen=false}else mode='home';draft=null;sel=null;raw=false;paint();return}
+  if(a==='toplay'){saveDraft(true);if(b.dataset.v==='pv')cur=draft.id;const c1=songs.find(x=>x.id===cur);if(c1&&(!c1.wip||b.dataset.v==='pv')){mode='play';popOpen=false}else mode='home';draft=null;sel=null;raw=false;paint();return}
   if(a==='fit'){const fv=s&&V(s);if(fitMode&&fv&&fv.fa)fv.fa=0;else fitMode=!fitMode;paint();return}
-  if(a==='new'){saveDraft(true);draft={isNew:true,id:'s'+Date.now(),title:'',artist:'',key:'C',capo:0,time:'4/4',lines:[]};mode='edit';sel=null;raw=false;delArm=false;document.body.classList.remove('open');paint();return}
+  if(a==='new'){saveDraft(true);draft={isNew:true,id:'s'+Date.now(),title:'',artist:'',key:'C',capo:0,time:'4/4',wip:1,lines:[]};mode='edit';sel=null;raw=false;delArm=false;document.body.classList.remove('open');paint();return}
   const v=s&&V(s);
   switch(a){
    case't-':v.t--;break;case't+':v.t++;break;case't0':v.t=0;break;
@@ -824,7 +837,7 @@ document.addEventListener('click',async e=>{
    case'paste':{readMeta();const t=$('pastebox').value;if(!t.trim()){toast('先貼上歌詞');return}const add=importText(t);while(draft.lines.length&&!draft.lines.at(-1).sec&&draft.lines.at(-1).cells&&!draft.lines.at(-1).cells.length)draft.lines.pop();draft.lines.push(...add);const fi=draft.lines.length-add.length;const li=draft.lines.findIndex((L,i)=>i>=fi&&L.cells&&L.cells.length);sel=li>=0?{l:li,c:0}:null;toast('已加入，點字就可以輸入和弦');break}
    case'raw':commitCi();readMeta();raw=true;sel=null;break;
    case'rawdone':draft.lines=parseBody($('raw').value);raw=false;break;
-   case'save':commitCi();commitTi();readMeta();if(raw)draft.lines=parseBody($('raw').value);{const d={id:draft.id,title:draft.title.trim()||'未命名',artist:draft.artist,key:draft.key,capo:draft.capo,time:draft.time,body:serBody(draft.lines)};const i=songs.findIndex(x=>x.id===d.id);if(i<0)songs.push(d);else{songs[i]=d;delete view[d.id]}cur=d.id;draft.isNew=false;toast('已儲存')}break;
+   case'save':commitCi();commitTi();readMeta();if(raw)draft.lines=parseBody($('raw').value);{const d={id:draft.id,title:draft.title.trim()||'未命名',artist:draft.artist,key:draft.key,capo:draft.capo,time:draft.time,body:serBody(draft.lines),...(draft.wip?{wip:1}:{})};const i=songs.findIndex(x=>x.id===d.id);if(i<0)songs.push(d);else{songs[i]=d;delete view[d.id]}cur=d.id;draft.isNew=false;toast('已儲存')}break;
    case'cancel':if(draft.isNew){draft.lines=[]}else openEditor();sel=null;toast('已還原成上次儲存的內容');break;
    case'del':if(!delArm){delArm=true;b.textContent='再按一次確定刪除';return}songs=songs.filter(x=>x.id!==draft.id);cur=songs[0]?songs[0].id:null;delArm=false;if(cur)openEditor();else{draft=null;mode='home'}break;
   }
