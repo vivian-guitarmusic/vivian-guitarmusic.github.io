@@ -563,14 +563,30 @@ const render=(lines,shift,fl,ed)=>{let h='',kp=-1,kpN=0;const PL=lines.some(L=>L
       if(hasR)for(const r of L.rb)if(r.e===i+1)x+='</span>'});
     h+=`<div class="ln${PL}${hasR?' r':''}${hasV?' v':''}${hasL?'':' nol'}${hasA||(!hasL&&L.cells.some(c=>c.tnote!=null||c.mark||c.note))?'':' noa'}">${x}</div>`;if(kp>=0)kpN++});
   closeKp();return h};
+/* 兩行歌詞共用一行和弦：下一行沒有和弦時，把空格後面的字對齊上一行同一個空格後面的字（只在演出畫面） */
+const brksOf=ln=>{const cs=[...ln.querySelectorAll('.c')],is=(c,...k)=>k.some(x=>c.classList.contains(x)),tx=c=>c.querySelector('.l').textContent;const out=[];let br=null,n=0,prev='';
+  cs.forEach(c=>{if(is(c,'e')){br={cell:c,k:'e'};return}if(is(c,'m','b','tn'))return;const t=tx(c);if(!t.trim()){if(!br||br.k!=='e')br={cell:c,k:'s'};return}
+    if(br&&(br.k==='e'||!(/[\x21-\x7e]/.test(prev)&&/[\x21-\x7e]/.test(t))))out.push({cell:br.cell,k:br.k,to:c,n});br=null;prev=t;n++});return out};
+const pairBrks=(A,B)=>{const out=[],a0=A[0]&&A[0].n===0?A[0]:null,b0=B[0]&&B[0].n===0?B[0]:null;if(a0&&b0)out.push([a0,b0]);
+  let a=A.filter(x=>x.n),b=B.filter(x=>x.n);if(a.length!==b.length){a=a.filter(x=>x.k==='e');b=b.filter(x=>x.k==='e')}
+  /* 空格數不同時，照順序配對字數最接近的 */
+  const go=(i,j)=>{if(i>=a.length||j>=b.length)return{m:0,d:0,p:[]};const t=go(i+1,j+1),c=[{m:t.m+1,d:t.d+Math.abs(a[i].n-b[j].n),p:[[a[i],b[j]],...t.p]}];if(a.length-i>b.length-j)c.push(go(i+1,j));if(b.length-j>a.length-i)c.push(go(i,j+1));return c.reduce((x,y)=>y.m>x.m||(y.m===x.m&&y.d<x.d)?y:x)};
+  return out.concat(go(0,0).p)};
+const alignPairs=root=>{let top=null,TB=null;root.querySelectorAll('.ln').forEach(ln=>{if(!ln.classList.contains('noa')){top=ln.classList.contains('nol')?null:ln;TB=null;return}
+  let p=ln.previousElementSibling;while(p&&p!==top&&p.classList.contains('ln')&&p.classList.contains('noa'))p=p.previousElementSibling;if(!top||p!==top)return;
+  TB=TB||brksOf(top);const pos=(l,c)=>{const r=c.getBoundingClientRect(),q=l.getBoundingClientRect();return{x:r.left-q.left,y:r.bottom}},row0=l=>{const c=[...l.querySelectorAll('.c')].find(c=>!c.classList.contains('b'));return c.getBoundingClientRect().bottom};
+  for(const[a,b]of pairBrks(TB,brksOf(ln))){const A=pos(top,a.to),B=pos(ln,b.to);if(Math.abs(A.y-row0(top))>4||Math.abs(B.y-row0(ln))>4)break;
+    const d=A.x-B.x;if(Math.abs(d)<.5)continue;const L=d>0?ln:top,k=d>0?b:a,h=L.getBoundingClientRect().height,old=k.cell.style.marginRight;
+    k.cell.style.marginRight=(parseFloat(old)||0)+Math.abs(d)+'px';if(L.getBoundingClientRect().height>h+2)k.cell.style.marginRight=old}})};
 /* 和弦太長時自動把後面的字往後推，小房的線畫到下一條小節線 */
 const fit=root=>{if(!root)return;root.querySelectorAll('.tg').forEach(tg=>{let top=null;tg.querySelectorAll('svg.tm').forEach((s,i)=>{const t=s.getBoundingClientRect().top;s.classList.toggle('row1',i===0||top==null||Math.abs(t-top)>4);top=t})});const fsz=parseFloat(getComputedStyle(root).fontSize)||18,gap=fsz*.3;
   root.querySelectorAll('.ln').forEach(ln=>{const cs=[...ln.querySelectorAll('.c')];cs.forEach(c=>c.style.marginRight='');
     let pr=null,top=null;cs.forEach((c,i)=>{const b=c.classList.contains('b'),ai=c.querySelector('.ai');
       const has=b||(ai&&ai.textContent);if(!has)return;const cr=c.getBoundingClientRect();
       if(pr!=null&&Math.abs(cr.top-top)<4){const d=pr+gap-cr.left;if(d>0&&i>0){const p=cs[i-1];p.style.marginRight=(parseFloat(p.style.marginRight)||0)+d+'px'}}
-      const r2=c.getBoundingClientRect();top=r2.top;pr=b?r2.right-gap*.6:r2.left+ai.getBoundingClientRect().width});
-    ln.querySelectorAll('.vt').forEach(vt=>{const c=vt.closest('.c'),i=cs.indexOf(c),nb=cs.slice(i+1).find(x=>x.classList.contains('b'));const l=vt.getBoundingClientRect().left;
+      const r2=c.getBoundingClientRect();top=r2.top;pr=b?r2.right-gap*.6:r2.left+ai.getBoundingClientRect().width})});
+  if(root.id==='pg')alignPairs(root);
+  root.querySelectorAll('.ln').forEach(ln=>{const cs=[...ln.querySelectorAll('.c')];ln.querySelectorAll('.vt').forEach(vt=>{const c=vt.closest('.c'),i=cs.indexOf(c),nb=cs.slice(i+1).find(x=>x.classList.contains('b'));const l=vt.getBoundingClientRect().left;
       vt.style.width=nb&&Math.abs(nb.getBoundingClientRect().top-c.getBoundingClientRect().top)<4?Math.max(30,nb.getBoundingClientRect().left+nb.offsetWidth/2-l-2)+'px':'5em'})})};
 const fitAll=()=>requestAnimationFrame(()=>document.querySelectorAll('.sheet').forEach(fit));
 
