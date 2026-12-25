@@ -189,7 +189,7 @@ body.front main{padding:0}
 .pg{flex:1;min-height:0;overflow:hidden;padding:8px clamp(12px,3vw,28px) 8px;border-top:0}
 .pg.scroll{overflow:auto;padding-bottom:40vh}
 .pg.two{columns:2;column-fill:auto;column-gap:36px}
-.pg.scroll.two{column-fill:balance}
+.pg.scroll.two{columns:auto}.pg.scroll.two>.pgi{columns:2;column-gap:36px}
 .pov{position:fixed;inset:0;background:#0006;z-index:40;display:flex;align-items:flex-start;justify-content:center;padding:calc(54px + env(safe-area-inset-top)) 12px 12px;overflow:auto}
 .pbox{background:var(--panel);border-radius:18px;max-width:680px;width:100%;padding:14px;display:grid;gap:10px;box-shadow:0 12px 40px #0004}
 .pbox .ctl{margin:0}.pbox .sug{margin:0}
@@ -586,13 +586,13 @@ const renderHome=()=>{$('main').innerHTML=`<div class="home">${openFolder&&!q.tr
   <div class="syncbox">${syncHtml()}</div></div>`};
 
 /* ---------- 前台：演出畫面 ---------- */
-let pnlMin=false,popOpen=false,fitMode=true;
+let pnlMin=false,popOpen=false,fitMode=true,playF=19;
 const renderPlay=()=>{const s=songs.find(x=>x.id===cur);if(!s){mode='home';renderHome();return}
   curTime=s.time;const c=calc(s),v=c.v,lines=parseBody(s.body),hasR=lines.some(L=>L.rb&&L.rb.length),NL=navList().some(x=>x.id===s.id)?navList():songs,i=NL.indexOf(s);
   const easy=c.k.mi?[9,4,2]:[0,2,4,7,9];const sug=[];for(let p=0;p<=7;p++){if(easy.includes((c.sound-p+12)%12))sug.push(p)}
   $('main').innerHTML=`<div class="play">
    <div class="ptop"><button class="pback" data-act="home" aria-label="返回歌曲清單">‹</button><button class="pmid" data-act="pop" aria-label="開啟設定"><span class="pt">${esc(s.title)}</span><span class="pk">${c.soundN} 調 · 彈 ${c.shapeN}${v.c?' · Capo '+v.c:''} · ${esc(s.time)}<b>⋯</b></span></button></div>
-   <div class="sheet pg" id="pg">${render(lines,c.shift,c.fl,false)}</div></div>
+   <div class="sheet pg" id="pg"><div class="pgi">${render(lines,c.shift,c.fl,false)}</div></div></div>
   ${popOpen?`<div class="pov" data-act="popclose"><div class="pbox" data-act="none">
    <div class="prow"><button data-act="songprev"${i>0?'':' disabled'}>‹ 上一首</button><button data-act="home">${openFolder&&NL!==songs?esc(openFolder):'歌曲清單'}</button><button data-act="songnext"${i<NL.length-1?'':' disabled'}>下一首 ›</button></div>
    <div class="ctl">
@@ -602,7 +602,7 @@ const renderPlay=()=>{const s=songs.find(x=>x.id===cur);if(!s){mode='home';rende
    </div>
    <div class="sug">移調夾建議：${sug.map(p=>`<button data-act="cap" data-v="${p}" class="${p===v.c?'on':''}">Capo ${p} · 彈 ${kn((c.sound-p+12)%12,c.k.mi,autoFl((c.sound-p+12)%12,c.k.mi))}</button>`).join('')||'沒有好按的把位'}</div>
    <div class="ctl">
-    <div class="grp"><button data-act="fit" class="${fitMode?'on':''}">整頁顯示</button><button data-act="f-">A−</button><button data-act="f+">A＋</button><button data-act="two" class="${!fitMode&&two?'on':''}">雙欄</button></div>
+    <div class="grp"><button data-act="fit" class="${fitMode?'on':''}">整頁顯示</button><button data-act="f-">A−</button>${fitMode&&v.fa?`<span class="val">${v.fa>0?'+':'−'}${Math.abs(v.fa)}</span>`:''}<button data-act="f+">A＋</button><button data-act="two" class="${!fitMode&&two?'on':''}">雙欄</button></div>
     <div class="grp"><button data-act="stage" class="${stage?'on':''}">舞台模式</button><button data-act="wake">螢幕常亮</button></div>
     <div class="grp"><button data-act="scroll">${scrolling?'⏸ 停止':'▶ 自動捲動'}</button><input type="range" id="spd" min="5" max="80" value="${spd}" aria-label="捲動速度"></div>
     ${hasR?`<div class="grp"><span class="lab">讀音</span><button data-act="furi" class="${furi?'on':''}">顯示</button><button data-act="kana">${kata?'カタカナ':'ひらがな'}</button></div>`:''}
@@ -616,8 +616,10 @@ const layoutPlay=()=>{const pg=$('pg');if(!pg)return;
   if(!fitMode){pg.classList.add('scroll');set(two?2:1,fs);fit(pg);return}
   pg.classList.remove('scroll');let best=null;
   for(const cols of[1,2]){let lo=10,hi=42;while(lo<hi){const m=Math.ceil((lo+hi)/2);set(cols,m);if(ok(cols))lo=m;else hi=m-1}set(cols,lo);if(ok(cols)&&(!best||lo>best.f*(cols===2?1.12:1)))best={cols,f:lo}}
-  if(!best){set(1,14);pg.classList.add('scroll');fit(pg);return}
-  set(best.cols,best.f);fit(pg);let f=best.f;while(!ok(best.cols)&&f>10){f--;set(best.cols,f);fit(pg)}};
+  if(!best){best={cols:1,f:14};pg.classList.add('scroll')}
+  set(best.cols,best.f);fit(pg);let f=best.f;while(!pg.classList.contains('scroll')&&!ok(best.cols)&&f>10){f--;set(best.cols,f);fit(pg)}
+  /* 整頁顯示後的微調：欄數不變，只加減字級；放大到一頁放不下時改成上下捲動 */
+  const fa=(view[cur]&&view[cur].fa)||0;if(fa){f=Math.min(48,Math.max(8,f+fa));set(best.cols,f);fit(pg);if(!ok(best.cols)){pg.classList.add('scroll');fit(pg)}}playF=f};
 
 /* ---------- 編輯 ---------- */
 const opts=(arr,s)=>arr.map(x=>`<option${String(x)===String(s)?' selected':''}>${x}</option>`).join('');
@@ -798,14 +800,14 @@ document.addEventListener('click',async e=>{
   if(a==='songprev'||a==='songnext'){const N=navList().some(x=>x.id===cur)?navList():songs;const i=N.findIndex(x=>x.id===cur)+(a==='songnext'?1:-1);if(N[i]){cur=N[i].id;popOpen=false;scrolling=false}paint();return}
   if(a==='toedit'){if(!songs.find(x=>x.id===cur)&&songs[0])cur=songs[0].id;openEditor();paint();return}
   if(a==='toplay'){saveDraft(true);if(songs.find(x=>x.id===cur)){mode='play';popOpen=false}else mode='home';draft=null;sel=null;raw=false;paint();return}
-  if(a==='fit'){fitMode=!fitMode;paint();return}
+  if(a==='fit'){const fv=s&&V(s);if(fitMode&&fv&&fv.fa)fv.fa=0;else fitMode=!fitMode;paint();return}
   if(a==='new'){saveDraft(true);draft={isNew:true,id:'s'+Date.now(),title:'',artist:'',key:'C',capo:0,time:'4/4',lines:[]};mode='edit';sel=null;raw=false;delArm=false;document.body.classList.remove('open');paint();return}
   const v=s&&V(s);
   switch(a){
    case't-':v.t--;break;case't+':v.t++;break;case't0':v.t=0;break;
    case'c-':v.c=Math.max(0,v.c-1);break;case'c+':v.c=Math.min(11,v.c+1);break;
    case'cap':v.c=+b.dataset.v;break;case'acc':v.acc=b.dataset.v;break;
-   case'f-':fs=Math.max(13,fs-2);fitMode=false;break;case'f+':fs=Math.min(40,fs+2);fitMode=false;break;
+   case'f-':if(fitMode){if(playF>8)v.fa=(v.fa||0)-1}else fs=Math.max(13,fs-2);break;case'f+':if(fitMode){if(playF<48)v.fa=(v.fa||0)+1}else fs=Math.min(40,fs+2);break;
    case'two':two=!two;fitMode=false;break;
    case'stage':stage=!stage;stage?document.documentElement.dataset.theme='dark':delete document.documentElement.dataset.theme;break;
    case'furi':furi=!furi;break;case'kana':kata=!kata;break;
