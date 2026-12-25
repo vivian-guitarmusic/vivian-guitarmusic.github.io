@@ -486,18 +486,30 @@ const api=async(path,opt={})=>{const t=tok();if(!t)throw new Error('auth');
 const R=a=>encodeURIComponent(`'${CFG.tab}'!${a}`);
 /* 草稿區：H 欄寫「草稿｜歌曲id」，有寫的歌只在編輯畫面看得到 */
 const WIP='草稿｜',live=()=>songs.filter(s=>!s.wip);
-const pull=async()=>{const j=await api('/values/'+R('A2:H'));
-  const wip=new Set((j.values||[]).map(r=>String(r[7]||'')).filter(x=>x.startsWith(WIP)).map(x=>x.slice(WIP.length)));
-  songs=(j.values||[]).filter(r=>r[0]).map(r=>({id:String(r[0]),title:r[1]||'',artist:r[2]||'',key:r[3]||'C',capo:parseInt(r[4])||0,time:r[5]||'4/4',body:r[6]||'',...(wip.has(String(r[0]))?{wip:1}:{})}));
-  lastSongs=JSON.stringify(songs);LS.set('songs',songs);if(!songs.some(s=>s.id===cur))cur=songs[0]?songs[0].id:null};
-const push=async()=>{const rows=[['id','歌名','歌手','彈奏調','Capo','拍號','譜內容','草稿'],...songs.map(s=>[s.id,s.title,s.artist||'',s.key,s.capo||0,s.time||'4/4',s.body,s.wip?WIP+s.id:''])];
+/* I 欄＝自訂資料夾 */
+const norm=s=>({id:s.id,title:s.title,artist:s.artist||'',key:s.key,capo:+s.capo||0,time:s.time||'4/4',body:s.body||'',...(s.wip?{wip:1}:{}),...(s.dir?{dir:s.dir}:{})});
+const same=(a,b)=>!!a&&!!b&&JSON.stringify(norm(a))===JSON.stringify(norm(b));
+const remote=async()=>{const j=await api('/values/'+R('A2:I')),v=j.values||[];
+  const wip=new Set(v.map(r=>String(r[7]||'')).filter(x=>x.startsWith(WIP)).map(x=>x.slice(WIP.length)));
+  return v.filter(r=>r[0]).map(r=>norm({id:String(r[0]),title:r[1]||'',artist:r[2]||'',key:r[3]||'C',capo:parseInt(r[4])||0,time:r[5]||'4/4',body:r[6]||'',wip:wip.has(String(r[0])),dir:String(r[8]||'').trim()}))};
+const adopt=a=>{songs=a;lastSongs=JSON.stringify(songs);LS.set('songs',songs);if(!songs.some(s=>s.id===cur))cur=songs[0]?songs[0].id:null};
+const pull=async()=>{const a=await remote();if(sy.dirty)return;adopt(a);LS.set('base',a)};
+/* 上傳前先跟試算表合併：別台裝置（或 Claude）新增、修改的歌不會被這台蓋掉。base＝上次同步時的內容 */
+const merge=(loc,rem,base)=>{const M=a=>new Map((a||[]).map(s=>[s.id,s])),L=M(loc),Q=M(rem),B=M(base),out=[];
+  rem.forEach(r=>{const l=L.get(r.id),b=B.get(r.id);if(l)out.push(b&&same(l,b)?r:l);else if(!b)out.push(r)});
+  loc.forEach(l=>{if(!Q.has(l.id)&&!(B.has(l.id)&&same(l,B.get(l.id))))out.push(l)});return out.map(norm)};
+const push=async()=>{const rem=await remote(),snap=JSON.stringify(songs),out=merge(songs,rem,LS.get('base',null));
+  const rows=[['id','歌名','歌手','彈奏調','Capo','拍號','譜內容','草稿','資料夾'],...out.map(s=>[s.id,s.title,s.artist||'',s.key,s.capo||0,s.time||'4/4',s.body,s.wip?WIP+s.id:'',s.dir||''])];
   await api('/values/'+R('A1')+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({values:rows})});
-  await api('/values/'+R('A'+(rows.length+1)+':H5000')+':clear',{method:'POST',body:'{}'})};
+  await api('/values/'+R('A'+(rows.length+1)+':I5000')+':clear',{method:'POST',body:'{}'});
+  if(JSON.stringify(songs)===snap){adopt(out);LS.set('base',out);return true}
+  songs=merge(songs,out,JSON.parse(snap));LS.set('base',out);lastSongs=JSON.stringify(songs);LS.set('songs',songs);return false};
 const doSync=async()=>{if(CFG.clientId.startsWith('__')){sy.st='nocfg';showSync();return}
   if(!navigator.onLine){sy.st='offline';showSync();return}if(!tok()){sy.st='login';showSync();return}
   if(sy.st==='busy')return;sy.st='busy';showSync();
-  try{if(sy.dirty)await push();else{await pull();if(mode!=='edit')paint();else renderList()}
-    sy.dirty=false;sy.last=Date.now();LS.set('dirty',false);LS.set('last',sy.last);sy.st='ok'}
+  try{let clean=true;if(sy.dirty)clean=await push();else{await pull();clean=!sy.dirty}
+    sy.dirty=!clean;if(!clean){clearTimeout(syncT);syncT=setTimeout(doSync,1500)}if(mode!=='edit')paint();else renderList();
+    sy.last=Date.now();LS.set('dirty',sy.dirty);LS.set('last',sy.last);sy.st='ok'}
   catch(e){sy.err=e.message;sy.st=e.message==='auth'?'login':e.message==='scope'?'scope':'error'}showSync()};
 const persist=()=>{LS.set('view',view);LS.set('prefs',{two,fs,fitMode,furi,kata});const j=JSON.stringify(songs);
   if(j!==lastSongs){lastSongs=j;LS.set('songs',songs);sy.dirty=true;LS.set('dirty',true);clearTimeout(syncT);syncT=setTimeout(doSync,1500)}};
@@ -573,24 +585,27 @@ const exportText=(lines,shift,fl)=>lines.map(L=>{if(L.tab)return tabText(L);if(L
 
 /* ---------- 清單 ---------- */
 const listItem=s=>s.id===askDel?`<li class="cf"><span>刪除《${esc(s.title)}》？</span><button class="dl" data-act="ldel" data-id="${esc(s.id)}">刪除</button><button data-act="lcan">取消</button></li>`:
-  `<li><button data-act="pick" data-id="${esc(s.id)}" class="${s.id===cur?'on':''}"><span class="t">${esc(s.title)}</span><span class="a">${esc(s.artist||'')} · ${esc(s.key)}${s.capo?' Capo '+s.capo:''}${s.wip?' · <b class="wt">草稿</b>':''}</span></button></li>`;
+  `<li><button data-act="pick" data-id="${esc(s.id)}" class="${s.id===cur?'on':''}"><span class="t">${esc(s.title)}</span><span class="a">${esc(s.artist||'')} · ${esc(s.key)}${s.capo?' Capo '+s.capo:''}${s.wip?' · <b class="wt">草稿</b>'+(s.dir?' · '+esc(s.dir):''):''}</span></button></li>`;
 let wipOpen=true;
-const renderList=()=>{const k=q.trim().toLowerCase();let h='';const W=songs.filter(s=>s.wip),songsL=live();
+const renderList=()=>{const k=q.trim().toLowerCase();let h='';const W=songs.filter(s=>s.wip);
   if(k)h=songs.filter(s=>(s.title+s.artist).toLowerCase().includes(k)).map(listItem).join('');
-  else{const F=folders();if(W.length)h+=`<li class="wg"><button data-act="wipfold" aria-expanded="${wipOpen}"><span>${wipOpen?'▾':'▸'} 草稿區</span><span>${W.length} 首</span></button></li>`+(wipOpen?W.map(listItem).join(''):'')+'<li class="gh">演出模式看得到</li>';h+=F.map(a=>`<li class="gh">${esc(a)}</li>`+songsL.filter(s=>(s.artist||'').trim()===a).map(listItem).join('')).join('');const rest=songsL.filter(s=>!F.includes((s.artist||'').trim()));if(F.length&&rest.length)h+='<li class="gh">其他</li>';h+=rest.map(listItem).join('')}
+  else{const F=folders();if(W.length)h+=`<li class="wg"><button data-act="wipfold" aria-expanded="${wipOpen}"><span>${wipOpen?'▾':'▸'} 草稿區</span><span>${W.length} 首</span></button></li>`+(wipOpen?W.map(listItem).join(''):'')+'<li class="gh">演出模式看得到</li>';h+=F.map(a=>`<li class="gh">${esc(a)}</li>`+inFolder(a).map(listItem).join('')).join('');const rest=inFolder('');if(F.length&&rest.length)h+='<li class="gh">其他</li>';h+=rest.map(listItem).join('')}
   $('list').innerHTML=h||'<li class="note">找不到符合的歌</li>'};
 
 /* ---------- 看譜 ---------- */
 let scrolling=false,spd=25,raf,last,acc=0;
 /* ---------- 前台：歌曲清單 ---------- */
-const folders=()=>{const m={};live().forEach(s=>{const a=(s.artist||'').trim();if(a)m[a]=(m[a]||0)+1});return Object.keys(m).filter(a=>m[a]>=3)};
+/* 有填資料夾的照資料夾；沒填的，同歌手 3 首以上自動成一個資料夾 */
+const groupOf=()=>{const m={};live().forEach(s=>{const a=(s.artist||'').trim();if(!s.dir&&a)m[a]=(m[a]||0)+1});return s=>{const a=(s.artist||'').trim();return s.dir||(m[a]>=3?a:'')}};
+const folders=()=>{const g=groupOf();return[...new Set(live().map(g).filter(Boolean))]};
+const inFolder=f=>{const g=groupOf();return live().filter(s=>g(s)===f)};
 let openFolder=null;
-const navList=()=>openFolder?live().filter(s=>(s.artist||'').trim()===openFolder):live();
+const navList=()=>openFolder?inFolder(openFolder):live();
 const songCard=s=>{const c=calc(s);return`<button class="card" data-act="play" data-id="${esc(s.id)}"><span class="t">${esc(s.title)}</span><span class="a">${esc(s.artist||'')}</span><span class="k">${c.soundN} 調${c.v.c?' · Capo '+c.v.c:''}</span></button>`};
 const homeList=()=>{const k=q.trim().toLowerCase();
   if(k)return live().filter(s=>(s.title+s.artist).toLowerCase().includes(k)).map(songCard).join('')||'<p class="note">找不到符合的歌</p>';
   if(openFolder)return navList().map(songCard).join('')||'<p class="note">這個資料夾沒有歌了</p>';
-  const F=folders();return F.map(a=>`<button class="card fold" data-act="folder" data-v="${esc(a)}"><span class="t">${esc(a)}</span><span class="a">${live().filter(s=>(s.artist||'').trim()===a).length} 首</span></button>`).join('')+live().filter(s=>!F.includes((s.artist||'').trim())).map(songCard).join('')||(songs.length?'<p class="note">歌都還在草稿區。按「編輯譜本」打開草稿，完成後按「完成，放進演出模式」。</p>':'')||'<p class="note">還沒有歌。登入 Google 後會自動載入試算表裡的譜，或按「編輯譜本」新增。</p>'};
+  const F=folders();return F.map(a=>`<button class="card fold" data-act="folder" data-v="${esc(a)}"><span class="t">${esc(a)}</span><span class="a">${inFolder(a).length} 首</span></button>`).join('')+inFolder('').map(songCard).join('')||(songs.length?'<p class="note">歌都還在草稿區。按「編輯譜本」打開草稿，完成後按「完成，放進演出模式」。</p>':'')||'<p class="note">還沒有歌。登入 Google 後會自動載入試算表裡的譜，或按「編輯譜本」新增。</p>'};
 const renderHome=()=>{$('main').innerHTML=`<div class="home">${openFolder&&!q.trim()?`<button class="back" data-act="allsongs">‹ 全部歌曲</button>`:''}<div class="hh"><h1>${openFolder&&!q.trim()?esc(openFolder):'<span class="logo">Vivian’s <b>Sheetmusic</b></span>'}</h1><button class="btn" data-act="toedit">✎ 編輯譜本</button></div>
   <input id="q2" type="search" value="${esc(q)}" placeholder="搜尋歌名或歌手" aria-label="搜尋歌曲"><div class="hl" id="hl">${homeList()}</div>
   <div class="syncbox">${syncHtml()}</div></div>`};
@@ -604,7 +619,7 @@ const renderPlay=()=>{const s=songs.find(x=>x.id===cur);if(!s){mode='home';rende
    <div class="ptop"><button class="pback" data-act="home" aria-label="${s.wip?'回到編輯':'返回歌曲清單'}">‹</button><button class="pmid" data-act="pop" aria-label="開啟設定"><span class="pt">${s.wip?'<i class="wb">草稿預覽</i>':''}${esc(s.title)}</span><span class="pk">${c.soundN} 調 · 彈 ${c.shapeN}${v.c?' · Capo '+v.c:''} · ${esc(s.time)}<b>⋯</b></span></button></div>
    <div class="sheet pg" id="pg"><div class="pgi">${render(lines,c.shift,c.fl,false)}</div></div></div>
   ${popOpen?`<div class="pov" data-act="popclose"><div class="pbox" data-act="none">
-   <div class="prow"><button data-act="songprev"${i>0?'':' disabled'}>‹ 上一首</button><button data-act="home">${s.wip?'回到編輯':openFolder&&NL.every(x=>(x.artist||'').trim()===openFolder)?esc(openFolder):'歌曲清單'}</button><button data-act="songnext"${i<NL.length-1?'':' disabled'}>下一首 ›</button></div>
+   <div class="prow"><button data-act="songprev"${i>0?'':' disabled'}>‹ 上一首</button><button data-act="home">${s.wip?'回到編輯':openFolder&&navList().some(x=>x.id===s.id)?esc(openFolder):'歌曲清單'}</button><button data-act="songnext"${i<NL.length-1?'':' disabled'}>下一首 ›</button></div>
    <div class="ctl">
     <div class="grp"><span class="lab">轉調</span><button data-act="t-">−</button><span class="val">${c.soundN}</span><button data-act="t+">＋</button>${v.t?'<button data-act="t0" title="回原調">↺</button>':''}</div>
     <div class="grp"><span class="lab">Capo</span><button data-act="c-">−</button><span class="val">${v.c}</span><button data-act="c+">＋</button></div>
@@ -701,6 +716,7 @@ const renderEdit=(keepFocus)=>{const d=draft;curTime=d.time||'4/4';
     <label>彈奏調<select id="f-key">${opts(KEYS,d.key)}</select></label>
     <label>Capo<select id="f-capo">${opts([0,1,2,3,4,5,6,7,8,9],d.capo)}</select></label>
     <label>拍號<select id="f-time">${opts(TIMES,d.time)}</select></label>
+    <label>資料夾<input id="f-dir" list="dirs" value="${esc(d.dir||'')}" placeholder="不放" autocomplete="off"><datalist id="dirs">${[...new Set(songs.map(x=>x.dir).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label>
    </div>
    <details class="paste"${d.lines.length?'':' open'}><summary>貼上歌詞或文字譜</summary>
     <textarea id="pastebox" placeholder="直接貼上歌詞，一句一行。&#10;已經有和弦的文字譜也可以貼，會自動對位。" aria-label="貼上歌詞"></textarea>
@@ -719,10 +735,10 @@ const renderEdit=(keepFocus)=>{const d=draft;curTime=d.time||'4/4';
 const paint=(kf)=>{document.body.classList.toggle('front',mode!=='edit');renderList();mode==='edit'?renderEdit(kf):mode==='play'?renderPlay():renderHome();persist();showSync()};
 const openEditor=()=>{const s=songs.find(x=>x.id===cur);mode='edit';sel=null;raw=false;delArm=false;lineEdit=false;if(!s){draft={isNew:true,id:'s'+Date.now(),title:'',artist:'',key:'C',capo:0,time:'4/4',wip:1,lines:[]};return}draft={...s,isNew:false,lines:parseBody(s.body)};delete draft.body};
 const saveDraft=quiet=>{if(mode!=='edit'||!draft)return;commitCi();commitTi();readMeta();if(raw&&$('raw'))draft.lines=parseBody($('raw').value);if(draft.isNew&&!draft.title.trim()&&!draft.lines.length)return;
-  const d={id:draft.id,title:draft.title.trim()||'未命名',artist:draft.artist,key:draft.key,capo:draft.capo,time:draft.time,body:serBody(draft.lines),...(draft.wip?{wip:1}:{})};const old=songs.find(x=>x.id===d.id);
-  if(old&&old.title===d.title&&old.artist===d.artist&&old.key===d.key&&old.capo===d.capo&&old.time===d.time&&!old.wip===!d.wip&&old.body===d.body)return;
+  const d={id:draft.id,title:draft.title.trim()||'未命名',artist:draft.artist,key:draft.key,capo:draft.capo,time:draft.time,body:serBody(draft.lines),...(draft.wip?{wip:1}:{}),...(draft.dir?{dir:draft.dir}:{})};const old=songs.find(x=>x.id===d.id);
+  if(old&&old.title===d.title&&old.artist===d.artist&&old.key===d.key&&old.capo===d.capo&&old.time===d.time&&!old.wip===!d.wip&&(old.dir||'')===(d.dir||'')&&old.body===d.body)return;
   const i=songs.findIndex(x=>x.id===d.id);if(i<0)songs.push(d);else{songs[i]=d;delete view[d.id]}if(quiet)toast(`已自動儲存《${d.title}》`)};
-const readMeta=()=>{if(!$('f-title'))return;draft.title=$('f-title').value;draft.artist=$('f-artist').value;draft.key=$('f-key').value;draft.capo=+$('f-capo').value;draft.time=$('f-time').value};
+const readMeta=()=>{if(!$('f-title'))return;draft.title=$('f-title').value;draft.artist=$('f-artist').value;draft.key=$('f-key').value;draft.capo=+$('f-capo').value;draft.time=$('f-time').value;draft.dir=$('f-dir').value.trim()};
 const commitTi=()=>{const i=$('ti');if(i&&sel){const L=draft.lines[sel.l];const c=L&&L.tab&&L.tab[sel.c];if(c&&!c.bar)c.f[sel.s||0]=i.value.replace(/[,\s{}]/g,'')}};
 const tmove=d=>{const L=draft.lines[sel.l];let c=sel.c+d;while(L.tab[c]&&L.tab[c].bar)c+=d;if(c<0)return;if(c>=L.tab.length||!L.tab[c]){const at=L.tab.length&&L.tab[L.tab.length-1].bar?L.tab.length-1:L.tab.length;const pv=[...L.tab].reverse().find(x=>!x.bar)||{};L.tab.splice(at,0,emptyCol(pv.d||8,!!pv.dot));c=at}sel.c=c};
 const commitCi=()=>{const i=$('ci');if(i&&sel){const L=draft.lines[sel.l],c=L&&L.cells&&L.cells[sel.c];if(c&&!c.bar)setChord(c,i.value)}};
@@ -837,7 +853,7 @@ document.addEventListener('click',async e=>{
    case'paste':{readMeta();const t=$('pastebox').value;if(!t.trim()){toast('先貼上歌詞');return}const add=importText(t);while(draft.lines.length&&!draft.lines.at(-1).sec&&draft.lines.at(-1).cells&&!draft.lines.at(-1).cells.length)draft.lines.pop();draft.lines.push(...add);const fi=draft.lines.length-add.length;const li=draft.lines.findIndex((L,i)=>i>=fi&&L.cells&&L.cells.length);sel=li>=0?{l:li,c:0}:null;toast('已加入，點字就可以輸入和弦');break}
    case'raw':commitCi();readMeta();raw=true;sel=null;break;
    case'rawdone':draft.lines=parseBody($('raw').value);raw=false;break;
-   case'save':commitCi();commitTi();readMeta();if(raw)draft.lines=parseBody($('raw').value);{const d={id:draft.id,title:draft.title.trim()||'未命名',artist:draft.artist,key:draft.key,capo:draft.capo,time:draft.time,body:serBody(draft.lines),...(draft.wip?{wip:1}:{})};const i=songs.findIndex(x=>x.id===d.id);if(i<0)songs.push(d);else{songs[i]=d;delete view[d.id]}cur=d.id;draft.isNew=false;toast('已儲存')}break;
+   case'save':commitCi();commitTi();readMeta();if(raw)draft.lines=parseBody($('raw').value);{const d={id:draft.id,title:draft.title.trim()||'未命名',artist:draft.artist,key:draft.key,capo:draft.capo,time:draft.time,body:serBody(draft.lines),...(draft.wip?{wip:1}:{}),...(draft.dir?{dir:draft.dir}:{})};const i=songs.findIndex(x=>x.id===d.id);if(i<0)songs.push(d);else{songs[i]=d;delete view[d.id]}cur=d.id;draft.isNew=false;toast('已儲存')}break;
    case'cancel':if(draft.isNew){draft.lines=[]}else openEditor();sel=null;toast('已還原成上次儲存的內容');break;
    case'del':if(!delArm){delArm=true;b.textContent='再按一次確定刪除';return}songs=songs.filter(x=>x.id!==draft.id);cur=songs[0]?songs[0].id:null;delArm=false;if(cur)openEditor();else{draft=null;mode='home'}break;
   }
