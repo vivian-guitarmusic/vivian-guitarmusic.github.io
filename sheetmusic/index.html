@@ -189,7 +189,8 @@ body.front main{padding:0}
 .pg{flex:1;min-height:0;overflow:hidden;padding:8px clamp(12px,3vw,28px) 8px;border-top:0}
 .pg.scroll{overflow:auto;padding-bottom:40vh}
 .pg.two{columns:2;column-fill:auto;column-gap:36px}
-.pg.scroll.two{columns:auto}.pg.scroll.two>.pgi{columns:2;column-gap:36px}
+.pg.scroll.two,.pg.seg.two{columns:auto}.pg.scroll.two:not(.seg)>.pgi{columns:2;column-gap:36px}
+.pg.seg.two .cg:not(.one){display:flex;gap:36px;align-items:flex-start}.pg.seg.two .cg:not(.one)>.cc{flex:1 1 0;min-width:0}
 .pov{position:fixed;inset:0;background:#0006;z-index:40;display:flex;align-items:flex-start;justify-content:center;padding:calc(54px + env(safe-area-inset-top)) 12px 12px;overflow:auto}
 .pbox{background:var(--panel);border-radius:18px;max-width:680px;width:100%;padding:14px;display:grid;gap:10px;box-shadow:0 12px 40px #0004}
 .pbox .ctl{margin:0}.pbox .sug{margin:0}
@@ -611,8 +612,13 @@ const renderPlay=()=>{const s=songs.find(x=>x.id===cur);if(!s){mode='home';rende
   </div></div>`:''}`;
   requestAnimationFrame(layoutPlay)};
 const layoutPlay=()=>{const pg=$('pg');if(!pg)return;
-  const set=(cols,f)=>{pg.classList.toggle('two',cols===2);pg.style.setProperty('--fs',f+'px')};
-  const ok=cols=>cols===1?pg.scrollHeight<=pg.clientHeight+1:pg.scrollWidth<=pg.clientWidth+1;
+  /* 有六線譜的歌：以整行寬的六線譜為界分成好幾塊，每一塊自己分左右兩欄（整段不拆），不用 CSS 分欄，避免 iPad 上段落重複或被拆開 */
+  const pgi=pg.querySelector('.pgi');if(pgi&&pgi.querySelector('.spanall')&&!pgi.querySelector('.cg')){let g=null;[...pgi.children].forEach(el=>{if(el.classList.contains('spanall')){g=null;return}if(!g&&el.classList.contains('gap'))return;if(!g){g=document.createElement('div');g.className='cg';g.innerHTML='<div class="cc"></div><div class="cc"></div>';pgi.insertBefore(g,el)}g.firstChild.appendChild(el)})}
+  const cgs=[...pg.querySelectorAll('.cg')],seg=cgs.length>0;pg.classList.toggle('seg',seg);
+  const split=()=>cgs.forEach(g=>{const[a,b]=g.children;a.append(...b.childNodes);g.classList.remove('one');const els=[...a.children],kps=els.filter(e=>e.classList.contains('kp')),cand=(kps.length?kps:els.filter(e=>!e.classList.contains('gap'))).filter(e=>e!==els[0]);
+    if(!cand.length){g.classList.add('one');return}const t0=a.getBoundingClientRect().top,bt=a.getBoundingClientRect().bottom;let bs=null;cand.forEach(e=>{const t=e.getBoundingClientRect().top,m=Math.max(t-t0,bt-t);if(!bs||m<bs.m)bs={m,e}});b.append(...els.slice(els.indexOf(bs.e)))});
+  const set=(cols,f)=>{pg.classList.toggle('two',cols===2);pg.style.setProperty('--fs',f+'px');if(cols===2)split()};
+  const ok=cols=>cols===1||seg?pg.scrollHeight<=pg.clientHeight+1:pg.scrollWidth<=pg.clientWidth+1;
   if(!fitMode){pg.classList.add('scroll');set(two?2:1,fs);fit(pg);return}
   pg.classList.remove('scroll');let best=null;
   for(const cols of[1,2]){let lo=10,hi=42;while(lo<hi){const m=Math.ceil((lo+hi)/2);set(cols,m);if(ok(cols))lo=m;else hi=m-1}set(cols,lo);if(ok(cols)&&(!best||lo>best.f*(cols===2?1.12:1)))best={cols,f:lo}}
