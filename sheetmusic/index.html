@@ -311,7 +311,7 @@ const CR=/^(#|b)?([A-G])(#|b)?([^\/]*)(?:\/(#|b)?([A-G])(#|b)?)?$/;
 const QR=/^(maj|min|m|M|dim|aug|sus|add|\+|-|°|ø|[0-9]|\(|\)|#|b)*$/;
 const CSPL=/-(?=[A-G])/;
 const isCh=t=>{const m=t.match(CR);return !!m&&QR.test(m[4])&&!(m[1]&&m[3])&&!(m[5]&&m[7])};
-const tcp=(p,s,fl)=>{const m=p.match(CR);if(!m||!QR.test(m[4]))return p;const N=fl?FL:SH;let r=N[(ni(m[2],m[1]||m[3])+s+120)%12]+m[4];if(m[6])r+='/'+N[(ni(m[6],m[5]||m[7])+s+120)%12];return r};
+const tcp=(p,s,fl)=>{const m=p.match(CR);if(!m||!QR.test(m[4]))return p;/* keep＝沒有轉調時照譜上寫的升降記號顯示（Bb 不會變成 A#） */const P=a=>fl==='keep'?(a==='b'?FL:SH):fl?FL:SH;let r=P(m[1]||m[3])[(ni(m[2],m[1]||m[3])+s+120)%12]+m[4];if(m[6])r+='/'+P(m[5]||m[7])[(ni(m[6],m[5]||m[7])+s+120)%12];return r};
 const tc=(t,s,fl)=>t.split(CSPL).map(p=>tcp(p,s,fl).replace(/m7b5/,'m7-5')).join('-');
 const BARS=new Map([['|',''],['||','dbl'],['|:','rs'],[':|','re'],[':|:','dbl']]);
 const SYMS=['★','☆','▲','△'];
@@ -428,7 +428,7 @@ const tabSegs=L=>{const segs=[];let cu={lead:null,cols:[],tail:null};L.tab.forEa
 const segRows=sg=>TABN.map((_,s)=>(sg.lead?(sg.lead==='|'?'|':'||'):'')+sg.cols.map(c=>{const w=Math.max(1,...c.f.map(x=>x.length));return'-'+c.f[s].padEnd(w,'-')}).join('')+'-'+(sg.tail?(sg.tail==='|'?'|':'||'):''));
 const tabText=L=>{const segs=tabSegs(L);return TABN.map((n,s)=>n+'|'+segs.map(sg=>segRows(sg)[s].replace(/^\|+/,'')).join('')).join('\n')};
 const serLine=L=>{if(L.tab)return serTab(L);if(L.sec!=null)return`[${L.sec}]`;let o='';L.cells.forEach((c,i)=>{
-    for(const r of L.rb)if(r.s===i&&i>0&&L.cells[i-1].ch&&KJ.test(L.cells[i-1].ch))o+='｜';
+    for(const r of L.rb)if(r.s===i&&((i>0&&L.cells[i-1].ch&&KJ.test(L.cells[i-1].ch))||L.cells.slice(r.s,r.e).some(c=>!KJ.test(c.ch||' '))))o+='｜';
     if(c.tnote)o+=`{!${c.tnote.replace(/[{}]/g,'')}}`;else if(c.mark)o+=`{@${c.mark}}`;else if(c.bar)o+=`{${c.bar}}`+(c.note?`{>${c.note.replace(/[{}]/g,'')}}`:'');else{o+=c.att.map(t=>`{${t}}`).join('');o+=c.ch||'{_}'}
     for(const r of L.rb)if(r.e===i+1)o+=`《${r.r}》`});return o};
 const parseBody=b=>{const out=[];String(b).split('\n').forEach(l=>{if(!l.trim()){out.push({cells:[],rb:[]});return}if(/^\s*\{tab\}/.test(l)){out.push(parseTab(l));return}
@@ -531,7 +531,7 @@ const $=id=>document.getElementById(id);
 
 const calc=s=>{const k=keyP(s.key),v=V(s),sound=(k.i+s.capo+v.t+120)%12,shift=v.t+s.capo-v.c,shape=(k.i+shift+120)%12;
   const fl=v.acc==='flat'||(v.acc==='auto'&&autoFl(shape,k.mi));
-  return{k,v,sound,shift,shape,fl,soundN:kn(sound,k.mi,autoFl(sound,k.mi)),shapeN:kn(shape,k.mi,fl),origN:kn(k.i,k.mi,autoFl(k.i,k.mi)),origSound:kn((k.i+s.capo)%12,k.mi,autoFl((k.i+s.capo)%12,k.mi))}};
+  return{k,v,sound,shift,shape,fl,rfl:shift%12===0&&v.acc==='auto'?'keep':fl,soundN:kn(sound,k.mi,autoFl(sound,k.mi)),shapeN:kn(shape,k.mi,fl),origN:kn(k.i,k.mi,autoFl(k.i,k.mi)),origSound:kn((k.i+s.capo)%12,k.mi,autoFl((k.i+s.capo)%12,k.mi))}};
 
 /* ---------- 畫譜 ---------- */
 const attHtml=(att,shift,fl)=>{let v='',a='';att.forEach(t=>{const k=kind(t);
@@ -561,7 +561,7 @@ const render=(lines,shift,fl,ed)=>{let h='',kp=-1,kpN=0;const PL=lines.some(L=>L
       else if(c.bar){const nb=c.note?`<b class="nt">${esc(c.note)}</b>`:'';x+=`<span class="c b${c.note?' bn':''}${S(i)}" data-l="${li}" data-c="${i}"><i class="bar ${BARS.get(c.bar)||''}"></i><span class="a"><span class="ai">${hasL?'':nb}</span></span><span class="l">${hasL?(nb||'\u00a0'):''}</span></span>`}
       else x+=`<span class="c${c.ch?'':' e'}${S(i)}" data-l="${li}" data-c="${i}"><span class="a">${attHtml(SV.strip[li]?c.att.filter(t=>kind(t)!=='volta'):c.att,shift,fl)}</span><span class="l">${c.ch===' '||!c.ch?'\u00a0':esc(c.ch)}</span></span>`;
       if(hasR)for(const r of L.rb)if(r.e===i+1)x+='</span>'});
-    h+=`<div class="ln${PL}${hasR?' r':''}${hasV?' v':''}${hasL?'':' nol'}${hasA?'':' noa'}">${x}</div>`;if(kp>=0)kpN++});
+    h+=`<div class="ln${PL}${hasR?' r':''}${hasV?' v':''}${hasL?'':' nol'}${hasA||(!hasL&&L.cells.some(c=>c.tnote!=null||c.mark||c.note))?'':' noa'}">${x}</div>`;if(kp>=0)kpN++});
   closeKp();return h};
 /* 和弦太長時自動把後面的字往後推，小房的線畫到下一條小節線 */
 const fit=root=>{if(!root)return;root.querySelectorAll('.tg').forEach(tg=>{let top=null;tg.querySelectorAll('svg.tm').forEach((s,i)=>{const t=s.getBoundingClientRect().top;s.classList.toggle('row1',i===0||top==null||Math.abs(t-top)>4);top=t})});const fsz=parseFloat(getComputedStyle(root).fontSize)||18,gap=fsz*.3;
@@ -617,7 +617,7 @@ const renderPlay=()=>{const s=songs.find(x=>x.id===cur);if(!s){mode='home';rende
   const easy=c.k.mi?[9,4,2]:[0,2,4,7,9];const sug=[];for(let p=0;p<=7;p++){if(easy.includes((c.sound-p+12)%12))sug.push(p)}
   $('main').innerHTML=`<div class="play">
    <div class="ptop"><button class="pback" data-act="home" aria-label="${s.wip?'回到編輯':'返回歌曲清單'}">‹</button><button class="pmid" data-act="pop" aria-label="開啟設定"><span class="pt">${s.wip?'<i class="wb">草稿預覽</i>':''}${esc(s.title)}</span><span class="pk">${c.soundN} 調 · 彈 ${c.shapeN}${v.c?' · Capo '+v.c:''} · ${esc(s.time)}<b>⋯</b></span></button></div>
-   <div class="sheet pg" id="pg"><div class="pgi">${render(lines,c.shift,c.fl,false)}</div></div></div>
+   <div class="sheet pg" id="pg"><div class="pgi">${render(lines,c.shift,c.rfl,false)}</div></div></div>
   ${popOpen?`<div class="pov" data-act="popclose"><div class="pbox" data-act="none">
    <div class="prow"><button data-act="songprev"${i>0?'':' disabled'}>‹ 上一首</button><button data-act="home">${s.wip?'回到編輯':openFolder&&navList().some(x=>x.id===s.id)?esc(openFolder):'歌曲清單'}</button><button data-act="songnext"${i<NL.length-1?'':' disabled'}>下一首 ›</button></div>
    <div class="ctl">
@@ -722,7 +722,7 @@ const renderEdit=(keepFocus)=>{const d=draft;curTime=d.time||'4/4';
     <textarea id="pastebox" placeholder="直接貼上歌詞，一句一行。&#10;已經有和弦的文字譜也可以貼，會自動對位。" aria-label="貼上歌詞"></textarea>
     <div class="acts"><button class="btn pri" data-act="paste">加到譜的最後面</button></div></details>
    <div class="acts"><button class="btn pri" data-act="save">儲存</button><button class="btn" data-act="cancel">還原</button><button class="btn" data-act="raw">原始碼</button><span class="sp"></span>${d.isNew?'':`<button class="btn del" data-act="del">${delArm?'再按一次確定刪除':'刪除這首'}</button>`}</div>
-   <div class="sheet" style="--fs:${fs}px">${render(d.lines,0,dflat(),true)}</div>
+   <div class="sheet" style="--fs:${fs}px">${render(d.lines,0,'keep',true)}</div>
    ${panel()}
   </div>`;
   fitAll();const pn=document.querySelector('.pnl');
@@ -848,7 +848,7 @@ document.addEventListener('click',async e=>{
    case'furi':furi=!furi;break;case'kana':kata=!kata;break;
    case'wake':try{await navigator.wakeLock.request('screen');toast('螢幕會保持常亮')}catch(_){toast('這台裝置不支援螢幕常亮')}return;
    case'scroll':scrolling=!scrolling;last=0;acc=0;if(scrolling)raf=requestAnimationFrame(step);else cancelAnimationFrame(raf);b.textContent=scrolling?'⏸ 停止':'▶ 自動捲動';return;
-   case'copy':{const c=calc(s);const txt=`${s.title}\n${c.soundN} 調 · 彈 ${c.shapeN}${v.c?' · Capo '+v.c:''} · ${s.time}\n\n`+exportText(parseBody(s.body),c.shift,c.fl);try{await navigator.clipboard.writeText(txt);toast('已複製，可以貼到 LINE 或備忘錄給學生')}catch(_){toast('沒辦法複製，請再試一次')}return}
+   case'copy':{const c=calc(s);const txt=`${s.title}\n${c.soundN} 調 · 彈 ${c.shapeN}${v.c?' · Capo '+v.c:''} · ${s.time}\n\n`+exportText(parseBody(s.body),c.shift,c.rfl);try{await navigator.clipboard.writeText(txt);toast('已複製，可以貼到 LINE 或備忘錄給學生')}catch(_){toast('沒辦法複製，請再試一次')}return}
    case'edit':popOpen=false;scrolling=false;openEditor();window.scrollTo(0,0);break;
    case'paste':{readMeta();const t=$('pastebox').value;if(!t.trim()){toast('先貼上歌詞');return}const add=importText(t);while(draft.lines.length&&!draft.lines.at(-1).sec&&draft.lines.at(-1).cells&&!draft.lines.at(-1).cells.length)draft.lines.pop();draft.lines.push(...add);const fi=draft.lines.length-add.length;const li=draft.lines.findIndex((L,i)=>i>=fi&&L.cells&&L.cells.length);sel=li>=0?{l:li,c:0}:null;toast('已加入，點字就可以輸入和弦');break}
    case'raw':commitCi();readMeta();raw=true;sel=null;break;
